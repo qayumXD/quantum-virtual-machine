@@ -1,0 +1,123 @@
+# QVM Technical Glossary
+
+Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **Rules:** update existing entries in place; never duplicate terms; tag every entry under either **Quantum / Numerical** or **Software Engineering / Security**.
+
+---
+
+## Quantum / Numerical
+
+### 1. Calibration Drift & Two-Level System (TLS) Spikes
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Slow hardware error-rate wandering over time (`σ√Δt`) combined with sudden localized jumps in two-qubit gate error on specific links caused by atomic-scale defects (TLS).
+- **Where in QVM:** `src/qvm/noise.py` (`DeviceBackend`, `sample_drifted_noise_model`), `src/qvm/preflight.py`
+- **Related Terms:** Qubit Routing (`SABRE` & `Risk-FSABRE`), Estimated Success Probability (ESP)
+- **Reference:** [IBM Quantum Noise & Calibration Overview](https://quantum.cloud.ibm.com/docs/guides/build-noise-models)
+
+### 2. Density Matrix & Kraus Operators
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Representing a noisy quantum state as an $N \times N$ statistical mixture matrix ($\rho$) rather than a single pure vector ($|\psi\rangle$), and evolving it through noisy gates using trace-preserving Kraus sum matrices ($\sum_k E_k^\dagger E_k = I$).
+- **Where in QVM:** `src/qvm/simulator.py` (`DensityMatrixSimulator`), `src/qvm/noise.py` (`NoiseChannel.superoperator`)
+- **Related Terms:** Statevector Simulation, Unitary Gate Folding
+- **Reference:** [Qiskit Aer Noise Models & Kraus Channels](https://qiskit.github.io/qiskit-aer/tutorials/3_building_noise_models.html)
+
+### 3. Matrix Product State (MPS)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Factorizing a huge $2^N$-amplitude statevector into a 1D chain of small per-qubit tensors compressed by Singular Value Decomposition (SVD) up to a maximum bond dimension, scaling well for low-entanglement circuits.
+- **Where in QVM:** `src/qvm/mps_simulator.py` (`MPSSimulator`)
+- **Related Terms:** Statevector Simulation
+- **Reference:** [Qiskit Aer Matrix Product State Method](https://qiskit.github.io/qiskit-aer/tutorials/7_matrix_product_state_method.html)
+
+### 4. OLS Variance Amplification & Estimated Success Probability (ESP)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** ESP estimates circuit reliability by multiplying gate/readout survival probabilities; OLS variance amplification ($\Gamma = \sum w_j^2$) measures how much extrapolation magnifies finite-shot noise variance at zero noise, revealing when ZNE helps versus harms accuracy.
+- **Where in QVM:** `src/qvm/mitigation.py` (`ols_extrapolation_weights`, `variance_amplification`, `neyman_shot_allocation`), `src/qvm/preflight.py` (`estimate_esp`, `evaluate_zne_help_vs_harm`)
+- **Related Terms:** Zero-Noise Extrapolation (ZNE), Calibration Drift
+- **Reference:** [Mitiq Zero-Noise Extrapolation Guide](https://mitiq.readthedocs.io/en/stable/guide/zne.html)
+
+### 5. Qubit Routing (`SABRE` & `Risk-FSABRE`)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Mapping logical circuit qubits onto limited physical hardware couplings and inserting SWAP gates cleanly; `Risk-FSABRE` routes using risk-adjusted edge error rates ($\mu + \kappa\sigma\sqrt{\Delta t}$) rather than hop count alone.
+- **Where in QVM:** `src/qvm/transpiler.py` (`Transpiler`), `src/qvm/architecture.py` (`TargetArchitecture`)
+- **Related Terms:** Intermediate Representation (IR), Calibration Drift & TLS Spikes
+- **Reference:** [Li et al., *Tackling the Qubit Mapping Problem for NISQ-Era Quantum Devices* (SABRE, ASPLOS 2019)](https://arxiv.org/abs/1809.02573)
+
+### 6. Readout Error Mitigation (REM / Confusion-Matrix Inversion)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Modeling classical measurement bit-flip errors (`P(0|1)`, `P(1|0)`) as a stochastic confusion matrix per qubit and multiplying outcome probabilities by its inverse before computing expectations.
+- **Where in QVM:** `src/qvm/mitigation.py` (`ReadoutMitigator`), `src/qvm/noise.py` (`NoiseModel`)
+- **Related Terms:** Zero-Noise Extrapolation (ZNE), Density Matrix & Kraus Operators
+- **Reference:** [Qiskit Measurement Error Mitigation Textbook](https://github.com/Qiskit/textbook/blob/main/notebooks/quantum-hardware-pulses/measurement-error-mitigation.ipynb)
+
+### 7. Statevector Simulation
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Simulating an ideal pure $N$-qubit circuit by tracking all $2^N$ complex probability amplitudes explicitly in memory.
+- **Where in QVM:** `src/qvm/simulator.py` (`Simulator`)
+- **Related Terms:** Matrix Product State (MPS), Density Matrix & Kraus Operators
+- **Reference:** [IBM Quantum Computing Basics — Single & Multi-Qubit States](https://quantum.cloud.ibm.com/learning/en/courses/basics-of-quantum-information)
+
+### 8. Zero-Noise Extrapolation (ZNE) & Unitary Gate Folding
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Intentionally amplifying circuit noise by inserting redundant inverse-gate pairs ($U \to U U^\dagger U$) at multiple scale factors and fitting a curve back to the zero-noise intercept ($\lambda = 0$).
+- **Where in QVM:** `src/qvm/mitigation.py` (`fold_circuit_local`, `fold_circuit_global`, `apply_zne`)
+- **Related Terms:** OLS Variance Amplification, Readout Error Mitigation (REM)
+- **Reference:** [Giurgica-Tiron et al., *Digital Zero Noise Extrapolation for Quantum Error Mitigation* (IEEE QCE 2020)](https://arxiv.org/abs/2005.10921)
+
+---
+
+## Software Engineering / Security
+
+### 9. Cross-Origin Resource Sharing (CORS)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** HTTP response headers telling browsers which frontend web origins are allowed to read responses from an API server; combining wildcard `*` origins with `allow_credentials=True` weakens origin isolation.
+- **Where in QVM:** `api/app.py` (`CORSMiddleware`)
+- **Related Terms:** Row-Level Security (RLS), Twelve-Factor Configuration
+- **Reference:** [MDN Web Docs — Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS)
+
+### 10. Domain Exception Hierarchy
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Defining project-specific error classes inheriting from one common root (`QVMError`) so callers can distinguish validation, resource-budget, and missing-backend errors instead of catching bare `Exception`.
+- **Where in QVM:** `src/qvm/exceptions.py` (`QVMError`, `QVMResourceLimitError`, `MissingBackendError`)
+- **Related Terms:** Schema Input Validation (Pydantic)
+- **Reference:** [Python Official Docs — User-defined Exceptions](https://docs.python.org/3/tutorial/errors.html#user-defined-exceptions)
+
+### 11. Intermediate Representation (IR)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** A single canonical in-memory data model (`QuantumCircuit`) sitting between parsers/frontends and transpilers/backends so $N$ input formats connect to $M$ execution engines with $N + M$ converters instead of $N \times M$.
+- **Where in QVM:** `src/qvm/ir.py` (`QuantumCircuit`, `GATE_SPEC`)
+- **Related Terms:** LALR(1) Grammar & Parser, Qubit Routing
+- **Reference:** [LLVM Architecture Overview — Intermediate Representation](https://www.aosabook.org/en/v1/llvm.html)
+
+### 12. LALR(1) Grammar & Parser
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** A formal context-free grammar combined with a fast deterministic Look-Ahead LR shift-reduce parser that converts structured source code (OpenQASM 3.0 control flow and expressions) into an Abstract Syntax Tree cleanly.
+- **Where in QVM:** `src/qvm/qasm3.lark`, `src/qvm/qasm3_parser.py` (`OpenQASM3Parser`)
+- **Related Terms:** Intermediate Representation (IR)
+- **Reference:** [Lark Parsing Toolkit Documentation](https://lark-parser.readthedocs.io/en/latest/)
+
+### 13. Regression Test
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** An automated test written right after fixing a bug (or locking down a critical invariant) to guarantee the exact same failure mode can never silently return later.
+- **Where in QVM:** `tests/test_mitigation.py`, `tests/test_preflight.py`, `tests/test_transpiler.py`, `tests/test_api.py`
+- **Related Terms:** Domain Exception Hierarchy
+- **Reference:** [pytest Documentation — Getting Started](https://docs.pytest.org/en/stable/getting-started.html)
+
+### 14. Row-Level Security (RLS)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Database-enforced access policies evaluated on every SQL query so users can only read or modify rows belonging to them or their tenant, even if an application endpoint forgets a `WHERE` filter.
+- **Where in QVM:** `api/app.py` (planned before public multi-user deployment of Supabase tables `circuit_library` and `simulation_runs`; tracked in [docs/backlog.md](backlog.md))
+- **Related Terms:** Cross-Origin Resource Sharing (CORS), Twelve-Factor Configuration
+- **Reference:** [Supabase Docs — Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+### 15. Schema Input Validation (Pydantic)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Declaratively checking incoming API JSON types, required fields, numeric bounds, and array shapes before any simulator or database code executes, failing fast with structured HTTP 422 errors.
+- **Where in QVM:** `api/app.py` (`RunRequest`, `PreFlightRequest`, `RunResponse`)
+- **Related Terms:** Domain Exception Hierarchy, Cross-Origin Resource Sharing (CORS)
+- **Reference:** [FastAPI Docs — Request Body & Pydantic Validation](https://fastapi.tiangolo.com/tutorial/body/)
+
+### 16. Twelve-Factor Configuration
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Storing environment-specific settings and credentials (API URLs, Supabase keys, allowed CORS origins) strictly in environment variables or untracked `.env` files rather than hardcoding them in source control.
+- **Where in QVM:** `api/app.py` (`os.environ`), `.gitignore`, `web/.env.example`
+- **Related Terms:** Cross-Origin Resource Sharing (CORS), Row-Level Security (RLS)
+- **Reference:** [The Twelve-Factor App — III. Config](https://12factor.net/config)
