@@ -16,6 +16,7 @@ from qvm.parameter import Parameter
 from qvm.observable import Hamiltonian, PauliOp
 from qvm.simulator import Simulator
 from qvm.ir import QuantumCircuit
+from qvm.mitigation import evaluate_expectation
 
 if TYPE_CHECKING:
     from qvm.noise import NoiseModel
@@ -52,6 +53,10 @@ class QAOA:
         num_layers: int = 1,
         simulator: Optional[Simulator] = None,
         noise_model: Optional["NoiseModel"] = None,
+        mitigation: Optional[str] = None,
+        zne_kwargs: Optional[dict] = None,
+        cost_shots: int = 1024,
+        sim_method: str = "auto",
     ):
         """
         Args:
@@ -60,13 +65,23 @@ class QAOA:
             num_layers: Number of QAOA layers (p).
             simulator: A Simulator instance.
             noise_model: Optional noise model.
+            mitigation: Optional mitigation mode: None, 'zne', 'rem', or 'rem+zne'.
+            zne_kwargs: Optional keyword arguments forwarded to ``apply_zne``.
+            cost_shots: Shot budget per cost evaluation when using Monte Carlo.
+            sim_method: Simulation method ('auto', 'density_matrix', 'monte_carlo').
         """
+        if mitigation not in (None, "zne", "rem", "rem+zne"):
+            raise ValueError(f"Unsupported mitigation mode '{mitigation}'")
         self.cost_hamiltonian = cost_hamiltonian
         self.num_qubits = cost_hamiltonian.num_qubits
         self.mixer_hamiltonian = mixer_hamiltonian
         self.num_layers = num_layers
         self.simulator = simulator or Simulator()
         self.noise_model = noise_model
+        self.mitigation = mitigation
+        self.zne_kwargs = dict(zne_kwargs) if zne_kwargs else {}
+        self.cost_shots = int(cost_shots)
+        self.sim_method = sim_method
 
         # Create parameters
         self.gamma_params = [Parameter(f"gamma_{i}") for i in range(num_layers)]
@@ -174,7 +189,16 @@ class QAOA:
             gamma = x[:p]
             beta = x[p:]
             circuit = self.build_circuit(gamma.tolist(), beta.tolist())
-            energy = self.simulator.expectation_value(circuit, self.cost_hamiltonian)
+            energy = evaluate_expectation(
+                circuit,
+                self.cost_hamiltonian,
+                self.simulator,
+                self.noise_model,
+                mitigation=self.mitigation,
+                zne_kwargs=self.zne_kwargs,
+                shots=self.cost_shots,
+                sim_method=self.sim_method,
+            )
             history.append(float(energy))
             return float(energy)
 
@@ -190,7 +214,9 @@ class QAOA:
 
         # Final measurement to find the best bitstring
         final_circuit = self.build_circuit(opt_gamma.tolist(), opt_beta.tolist())
-        counts = self.simulator.sample(final_circuit, shots=shots)
+        counts = self.simulator.sample(
+            final_circuit, shots=shots, noise_model=self.noise_model
+        )
 
         # Find the bitstring with highest count
         best_bitstring = max(counts, key=counts.get)

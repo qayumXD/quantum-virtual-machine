@@ -57,7 +57,7 @@ where = ["src"]
 include = ["qvm*"]
 
 [tool.setuptools.package-data]
-qvm = ["*.lark"]
+qvm = ["*.lark", "*.json", "calibrations/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

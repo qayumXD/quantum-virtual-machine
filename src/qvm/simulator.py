@@ -254,50 +254,167 @@ class Simulator:
     # -----------------------------------------------------------------
     # Expectation values (Phase 2)
     # -----------------------------------------------------------------
-    def expectation_value(self, circuit: QuantumCircuit, observable, seed=None) -> float:
-        """Compute ⟨ψ|H|ψ⟩ exactly from the statevector.
+    @staticmethod
+    def _strip_terminal_measures(circuit: QuantumCircuit) -> QuantumCircuit:
+        """Return a copy of ``circuit`` without trailing measurement operations."""
+        last_exec = -1
+        for idx, op in enumerate(circuit.operations):
+            if op["name"] not in ("measure", "barrier"):
+                last_exec = idx
+        clean = QuantumCircuit(circuit.num_qubits)
+        clean.classical_registers = dict(circuit.classical_registers)
+        for idx, op in enumerate(circuit.operations):
+            if idx > last_exec and op["name"] == "measure":
+                continue
+            clean.operations.append(dict(op))
+        return clean
+
+    def expectation_value(
+        self,
+        circuit: QuantumCircuit,
+        observable,
+        seed=None,
+        noise_model=None,
+        method: str = "auto",
+        shots: int = 1024,
+        include_readout: bool = False,
+    ) -> float:
+        """Compute ⟨ψ|H|ψ⟩ (exact statevector, or noisy DM / Monte Carlo).
 
         Args:
             circuit: A QuantumCircuit (must have all parameters bound).
             observable: A Hamiltonian object from qvm.observable.
             seed: Optional RNG seed.
+            noise_model: Optional NoiseModel for noisy expectation evaluation.
+            method: ``"auto"``, ``"density_matrix"``, or ``"monte_carlo"``.
+            shots: Number of stochastic trajectories when using Monte Carlo.
+            include_readout: Whether to include readout confusion errors.
 
         Returns:
             The real part of the expectation value.
         """
-        state, _ = self.simulate(circuit, seed=seed)
-        H_matrix = observable.to_matrix(circuit.num_qubits)
-        expectation = np.real(np.conj(state) @ H_matrix @ state)
-        return float(expectation)
+        if noise_model is None or not noise_model.has_noise():
+            eval_qc = circuit if self._is_dynamic(circuit) else self._strip_terminal_measures(circuit)
+            state, _ = self.simulate(eval_qc, seed=seed)
+            H_matrix = observable.to_matrix(circuit.num_qubits)
+            expectation = np.real(np.conj(state) @ H_matrix @ state)
+            return float(expectation)
 
-    def estimate_expectation(self, circuit: QuantumCircuit, observable,
-                             shots: int = 1024, seed=None) -> float:
-        """Estimate ⟨ψ|H|ψ⟩ via shot-based sampling.
+        use_dm = (
+            method == "density_matrix"
+            or (method == "auto" and circuit.num_qubits <= 8 and not self._is_dynamic(circuit))
+        )
+        if use_dm:
+            dm = DensityMatrixSimulator(max_qubits=max(8, circuit.num_qubits))
+            return dm.expectation_value(
+                circuit, observable, noise_model=noise_model, include_readout=include_readout
+            )
 
-        For each Pauli term, measures in the appropriate basis and
-        computes the eigenvalue contribution.
-        """
-        state, _ = self.simulate(circuit, seed=seed)
+        if include_readout and noise_model._readout_errors:
+            return self.estimate_expectation(
+                circuit, observable, shots=shots, seed=seed, noise_model=noise_model
+            )
+
+        if shots <= 0:
+            raise ValueError("shots must be a positive integer")
+        lowered = circuit.lowered()
+        H_matrix = observable.to_matrix(lowered.num_qubits)
         rng = np.random.default_rng(seed)
-        probs = self.get_probabilities(state)
-        outcomes = rng.choice(len(probs), size=shots, p=probs)
+        total = 0.0
+        for _ in range(shots):
+            run_seed = int(rng.integers(0, 2**31 - 1))
+            state, _ = self._simulate_with_noise(lowered, noise_model, seed=run_seed)
+            total += float(np.real(np.conj(state) @ H_matrix @ state))
+        return float(total / shots)
 
-        # For each term in the Hamiltonian, compute the expectation
+    def run_with_noise(
+        self,
+        circuit: QuantumCircuit,
+        observable,
+        noise_model,
+        shots: int = 1024,
+        seed=None,
+        method: str = "auto",
+        include_readout: bool = False,
+    ) -> float:
+        """Compute noisy expectation value ⟨H⟩ under ``noise_model``."""
+        return self.expectation_value(
+            circuit,
+            observable,
+            seed=seed,
+            noise_model=noise_model,
+            method=method,
+            shots=shots,
+            include_readout=include_readout,
+        )
+
+    def estimate_expectation(
+        self,
+        circuit: QuantumCircuit,
+        observable,
+        shots: int = 1024,
+        seed=None,
+        noise_model=None,
+    ) -> float:
+        """Estimate ⟨ψ|H|ψ⟩ via basis-rotated shot-based sampling.
+
+        Groups Pauli terms by required single-qubit basis rotations (H for X,
+        Sdg + H for Y) and evaluates bitstring parities from sampled counts.
+        """
+        if shots <= 0:
+            raise ValueError("shots must be a positive integer")
+
+        n = circuit.num_qubits
+        base_circuit = self._strip_terminal_measures(circuit)
+        rng = np.random.default_rng(seed)
+
+        # Group Hamiltonian terms by their (qubit -> X/Y basis rotation) key
+        groups: dict[tuple, list] = {}
         total = 0.0
         for term in observable.terms:
-            term_sum = 0.0
-            for outcome in outcomes:
-                eigenvalue = 1.0
-                for i, pauli_char in enumerate(term.pauli_string):
-                    if pauli_char == "Z":
-                        bit = (outcome >> (circuit.num_qubits - 1 - i)) & 1
-                        eigenvalue *= (-1) ** bit
-                    elif pauli_char in ("X", "Y"):
-                        # For X and Y, we'd need basis rotation
-                        # Simplified: use the exact method for non-Z terms
-                        pass
-                term_sum += eigenvalue
-            total += term.coeff * (term_sum / shots)
+            if term.is_identity():
+                total += float(term.coeff)
+                continue
+            rot_ops = tuple(
+                (n - 1 - i, ch)
+                for i, ch in enumerate(term.pauli_string)
+                if ch in ("X", "Y")
+            )
+            groups.setdefault(rot_ops, []).append(term)
+
+        for rot_ops, terms in groups.items():
+            rot_qc = QuantumCircuit(n)
+            rot_qc.classical_registers = dict(base_circuit.classical_registers)
+            rot_qc.operations = [dict(op) for op in base_circuit.operations]
+            for q, pauli in rot_ops:
+                if pauli == "X":
+                    rot_qc.add_operation("h", [q])
+                elif pauli == "Y":
+                    rot_qc.add_operation("sdg", [q])
+                    rot_qc.add_operation("h", [q])
+
+            group_seed = int(rng.integers(0, 2**31 - 1)) if seed is not None else None
+            counts = self.sample(rot_qc, shots=shots, seed=group_seed, noise_model=noise_model)
+
+            # sample() returns bitstrings ordered over measured_qubits = [0..n-1]
+            # (or subset if mid-circuit measure existed — enforce full ordering if needed)
+            measured_qubits = self._extract_measured_qubits(rot_qc)
+            if not measured_qubits:
+                measured_qubits = list(range(n))
+            q_to_pos = {q: idx for idx, q in enumerate(measured_qubits)}
+
+            for term in terms:
+                term_sum = 0.0
+                for bitstring, cnt in counts.items():
+                    eigenvalue = 1.0
+                    for i, pauli_char in enumerate(term.pauli_string):
+                        if pauli_char in ("X", "Y", "Z"):
+                            q = n - 1 - i
+                            pos = q_to_pos.get(q)
+                            if pos is not None and bitstring[pos] == "1":
+                                eigenvalue = -eigenvalue
+                    term_sum += eigenvalue * cnt
+                total += float(term.coeff) * (term_sum / shots)
 
         return float(total)
 
@@ -338,7 +455,7 @@ class Simulator:
         if not measured_qubits:
             measured_qubits = list(range(circuit.num_qubits))
 
-        state, mem = self.simulate(circuit, seed=seed)
+        state, mem = self.simulate(self._strip_terminal_measures(circuit), seed=seed)
         probs = self.get_probabilities(state)
 
         # Apply simple depolarizing noise: mix with uniform distribution
@@ -372,7 +489,7 @@ class Simulator:
         """
         last_executable = -1
         for i, op in enumerate(circuit.operations):
-            if op["name"] != "barrier":
+            if op["name"] not in ("measure", "barrier"):
                 last_executable = i
         for i, op in enumerate(circuit.operations):
             if op["name"] == "measure" and i < last_executable:
@@ -396,6 +513,7 @@ class Simulator:
         if shots <= 0:
             raise ValueError("shots must be a positive integer")
 
+        circuit = circuit.lowered()
         measured_qubits = self._extract_measured_qubits(circuit)
         if not measured_qubits:
             measured_qubits = list(range(circuit.num_qubits))
@@ -578,3 +696,226 @@ class Simulator:
 
         bitstring = format(sampled_outcome, f"0{len(qubits)}b")[::-1]  # maintain little-endian order
         return bitstring, collapsed
+
+
+class DensityMatrixSimulator:
+    """Exact density matrix simulator for small qubit counts (n <= 8)."""
+
+    _CX = np.array(
+        [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]],
+        dtype=complex,
+    )
+    _CZ = np.diag([1, 1, 1, -1]).astype(complex)
+    _SWAP = np.array(
+        [[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]],
+        dtype=complex,
+    )
+
+    def __init__(self, max_qubits: int = 8):
+        self.max_qubits = max_qubits
+        self._sv_sim = Simulator()
+
+    def _two_qubit_matrix(self, name: str, params: list) -> np.ndarray:
+        if name == "cx":
+            return self._CX
+        if name == "cz":
+            return self._CZ
+        if name == "swap":
+            return self._SWAP
+        if name == "cp":
+            lam = float(resolve_param(params[0]))
+            return np.diag([1, 1, 1, np.exp(1j * lam)]).astype(complex)
+        if name == "rzz":
+            theta = float(resolve_param(params[0]))
+            e_m = np.exp(-1j * theta / 2)
+            e_p = np.exp(1j * theta / 2)
+            return np.diag([e_m, e_p, e_p, e_m]).astype(complex)
+        if name == "rxx":
+            theta = float(resolve_param(params[0]))
+            h2 = np.kron(self._sv_sim.H, self._sv_sim.H)
+            return h2 @ self._two_qubit_matrix("rzz", [theta]) @ h2
+        raise UnsupportedGateError(f"Unsupported 2q gate for density matrix: {name}")
+
+    @staticmethod
+    def _apply_unitary(rho: np.ndarray, u: np.ndarray, qubits: list[int], n: int) -> np.ndarray:
+        k = len(qubits)
+        d = 2 ** k
+        ka = [n - 1 - q for q in qubits]
+        ba = [n + a for a in ka]
+        rho_t = np.moveaxis(rho.reshape([2] * (2 * n)), ka + ba, list(range(2 * k)))
+        rho_loc = rho_t.reshape(d, d, -1)
+        out_loc = np.einsum("ai,ijr,bj->abr", u, rho_loc, u.conj())
+        out_t = out_loc.reshape((2,) * (2 * k) + (2,) * (2 * (n - k)))
+        return np.moveaxis(out_t, list(range(2 * k)), ka + ba).reshape(2 ** n, 2 ** n)
+
+    @staticmethod
+    def _apply_channel(rho: np.ndarray, channel, qubits: list[int], n: int) -> np.ndarray:
+        if channel.num_qubits == 1 and len(qubits) > 1:
+            for q in qubits:
+                rho = DensityMatrixSimulator._apply_channel(rho, channel, [q], n)
+            return rho
+        k = len(qubits)
+        d = 2 ** k
+        ka = [n - 1 - q for q in qubits]
+        ba = [n + a for a in ka]
+        rho_t = np.moveaxis(rho.reshape([2] * (2 * n)), ka + ba, list(range(2 * k)))
+        rho_loc = rho_t.reshape(d, d, -1)
+        superop = channel.superoperator()
+        out_loc = (superop @ rho_loc.reshape(d * d, -1)).reshape(
+            (2,) * (2 * k) + (2,) * (2 * (n - k))
+        )
+        return np.moveaxis(out_loc, list(range(2 * k)), ka + ba).reshape(2 ** n, 2 ** n)
+
+    def simulate_density_matrix(
+        self,
+        circuit: QuantumCircuit,
+        noise_model=None,
+    ) -> np.ndarray:
+        """Evolve density matrix ρ from |0…0⟩⟨0…0| through unitary gates and Kraus noise."""
+        circuit = circuit.lowered()
+        n = circuit.num_qubits
+        if n > self.max_qubits:
+            raise QVMResourceLimitError(
+                f"n={n} exceeds DensityMatrixSimulator limit {self.max_qubits}"
+            )
+        dim = 2 ** n
+        rho = np.zeros((dim, dim), dtype=complex)
+        rho[0, 0] = 1.0
+
+        for op in circuit.operations:
+            name, qubits, params = op["name"], op["qubits"], op["params"]
+            if name in ("barrier", "delay", "label", "measure"):
+                continue
+            if op.get("condition") or name in ("jump", "classical_op"):
+                raise UnsupportedGateError(
+                    "Dynamic control flow is not supported in DensityMatrixSimulator."
+                )
+
+            if name in [
+                "h", "x", "y", "z", "rx", "ry", "rz", "p", "id",
+                "sx", "sxdg", "s", "sdg", "t", "tdg",
+            ]:
+                u = self._sv_sim._get_gate_matrix(name, params)
+                rho = self._apply_unitary(rho, u, qubits, n)
+            elif name in ["cx", "cz", "swap", "rzz", "rxx", "cp"]:
+                u = self._two_qubit_matrix(name, params)
+                rho = self._apply_unitary(rho, u, qubits, n)
+            elif name in ["ccx", "toffoli"]:
+                c1, c2, t = qubits
+                ccx = np.eye(8, dtype=complex)
+                ccx[6, 6] = 0
+                ccx[7, 7] = 0
+                ccx[6, 7] = 1
+                ccx[7, 6] = 1
+                rho = self._apply_unitary(rho, ccx, [c1, c2, t], n)
+            else:
+                raise UnsupportedGateError(f"Unsupported gate operation: {name}")
+
+            if noise_model is not None:
+                ch = noise_model.get_noise_for(name, qubits)
+                if ch is not None:
+                    rho = self._apply_channel(rho, ch, qubits, n)
+        return rho
+
+    @staticmethod
+    def get_probabilities(
+        rho: np.ndarray,
+        noise_model=None,
+        num_qubits: int | None = None,
+    ) -> np.ndarray:
+        """Extract basis probabilities from ρ, optionally applying readout confusion matrices."""
+        probs = np.real(np.diag(rho)).copy()
+        probs = np.clip(probs, 0.0, None)
+        p_sum = probs.sum()
+        if p_sum > 0:
+            probs /= p_sum
+
+        if noise_model is not None and num_qubits is not None and noise_model._readout_errors:
+            p_t = probs.reshape([2] * num_qubits)
+            for q in range(num_qubits):
+                cm = noise_model.get_readout_error(q)
+                if cm is not None:
+                    ax = num_qubits - 1 - q
+                    p_t = np.moveaxis(np.tensordot(cm.T, p_t, axes=([1], [ax])), 0, ax)
+            probs = p_t.reshape(-1)
+            probs = np.clip(probs, 0.0, None)
+            p_sum = probs.sum()
+            if p_sum > 0:
+                probs /= p_sum
+        return probs
+
+    def expectation_value(
+        self,
+        circuit: QuantumCircuit,
+        observable,
+        noise_model=None,
+        include_readout: bool = False,
+    ) -> float:
+        """Compute Tr(H ρ), optionally incorporating readout confusion matrices."""
+        rho = self.simulate_density_matrix(circuit, noise_model=noise_model)
+        n = circuit.num_qubits
+        if not include_readout or noise_model is None or not noise_model._readout_errors:
+            H_mat = observable.to_matrix(n)
+            return float(np.real(np.trace(H_mat @ rho)))
+
+        groups: dict[tuple, list] = {}
+        total = 0.0
+        for term in observable.terms:
+            if term.is_identity():
+                total += float(term.coeff)
+                continue
+            rot_ops = tuple(
+                (n - 1 - i, ch)
+                for i, ch in enumerate(term.pauli_string)
+                if ch in ("X", "Y")
+            )
+            groups.setdefault(rot_ops, []).append(term)
+
+        h_mat = self._sv_sim.H
+        sdg_mat = self._sv_sim.S.conj().T
+        for rot_ops, terms in groups.items():
+            rho_rot = rho
+            for q, pauli in rot_ops:
+                if pauli == "X":
+                    rho_rot = self._apply_unitary(rho_rot, h_mat, [q], n)
+                elif pauli == "Y":
+                    rho_rot = self._apply_unitary(rho_rot, sdg_mat, [q], n)
+                    rho_rot = self._apply_unitary(rho_rot, h_mat, [q], n)
+            probs = self.get_probabilities(rho_rot, noise_model=noise_model, num_qubits=n)
+            indices = np.arange(len(probs))
+            for term in terms:
+                eig = np.ones(len(probs), dtype=float)
+                for i, pauli_char in enumerate(term.pauli_string):
+                    if pauli_char in ("X", "Y", "Z"):
+                        q = n - 1 - i
+                        bits = (indices >> q) & 1
+                        eig *= np.where(bits == 1, -1.0, 1.0)
+                total += float(term.coeff) * float(np.dot(probs, eig))
+        return float(total)
+
+    def sample(
+        self,
+        circuit: QuantumCircuit,
+        shots: int = 1024,
+        seed: int | None = None,
+        noise_model=None,
+    ) -> dict:
+        """Draw shot counts from the noisy density matrix probabilities."""
+        if shots <= 0:
+            raise ValueError("shots must be a positive integer")
+        n = circuit.num_qubits
+        rho = self.simulate_density_matrix(circuit, noise_model=noise_model)
+        probs = self.get_probabilities(rho, noise_model=noise_model, num_qubits=n)
+
+        measured_qubits = Simulator._extract_measured_qubits(circuit)
+        if not measured_qubits:
+            measured_qubits = list(range(n))
+
+        rng = np.random.default_rng(seed)
+        outcomes = rng.choice(len(probs), size=shots, p=probs)
+        counts: dict[str, int] = {}
+        for outcome in outcomes:
+            bitstring = format(outcome, f"0{n}b")
+            measured_bits = "".join(bitstring[n - 1 - q] for q in measured_qubits)
+            counts[measured_bits] = counts.get(measured_bits, 0) + 1
+        return counts

@@ -1,133 +1,305 @@
-# FastAPI backend for QVM with OpenQASM 3.0, MPS, Noise Models, and VQA
+# FastAPI backend for QVM with OpenQASM 3.0, MPS, Density Matrix, Drift Routing, ZNE/REM, and QPU Cost Engine
 
+import base64
 import io
 import os
-import base64
-import numpy as np
+import re
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Literal, Optional, Tuple
+
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from lark.exceptions import UnexpectedInput
 from pydantic import BaseModel, Field
-from typing import List, Optional, Literal, Dict
 
-from qvm.parser import QASMParser, OpenQASM2Parser
-from qvm.qasm3_parser import OpenQASM3Parser
-from qvm.transpiler import Transpiler
-from qvm.simulator import Simulator
-from qvm.mps_simulator import MPSSimulator
 from qvm.architecture import get_linear_architecture
-from qvm.visual import plot_histogram, plot_circuit
+from qvm.cost import estimate_circuit_cost, estimate_preflight_cost_analysis, load_pricing_catalog
+from qvm.exceptions import UnsupportedGateError
+from qvm.mitigation import apply_zne
+from qvm.mps_simulator import MPSSimulator
+from qvm.noise import DeviceBackend, NoiseChannel, NoiseModel
+from qvm.observable import Hamiltonian
+from qvm.parser import OpenQASM2Parser, QASMParser
+from qvm.preflight import (
+    _apply_degraded_override,
+    _map_observable_to_physical,
+    estimate_esp,
+    evaluate_zne_help_vs_harm,
+    run_preflight_advisor,
+)
+from qvm.qasm3_parser import OpenQASM3Parser
+from qvm.simulator import DensityMatrixSimulator, Simulator
+from qvm.transpiler import Transpiler
 from qvm.util.export import to_openqasm2
-from qvm.noise import NoiseChannel, NoiseModel, DeviceBackend
-from qvm.observable import Hamiltonian
-from qvm.observable import Hamiltonian
+from qvm.visual import plot_circuit, plot_histogram
 
-import os
-from dotenv import load_dotenv
 try:
-    from supabase import create_client, Client
+    from supabase import Client, create_client
 except ImportError:
     create_client = None
     Client = None
-import time
 
 load_dotenv()
+
+QVM_VERSION = "0.5.1"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_DOCS_DIR = (_REPO_ROOT / "web" / "docs-content").resolve()
+_DOC_SLUG_RE = re.compile(r"^[0-9A-Za-z_-]+$")
 
 supabase_url: str = os.environ.get("SUPABASE_URL", "")
 supabase_key: str = os.environ.get("SUPABASE_KEY", "")
 supabase: Client | None = None
 
-if supabase_url and supabase_key:
+if supabase_url and supabase_key and create_client is not None:
     supabase = create_client(supabase_url, supabase_key)
+
+
 class RunRequest(BaseModel):
     source_type: Literal["json", "qasm"] = Field("json", description="Input format")
     circuit: Optional[List[dict]] = Field(None, description="Gate list when source_type=json")
-    qasm: Optional[str] = Field(None, description="OpenQASM text when source_type=qasm")
-    nqubits: Optional[int] = Field(None, description="Number of qubits")
+    qasm: Optional[str] = Field(None, max_length=100_000, description="OpenQASM text when source_type=qasm")
+    nqubits: Optional[int] = Field(None, ge=1, le=24, description="Number of qubits")
     transpile: bool = False
-    routing: Literal["greedy", "sabre"] = "greedy"
+    routing: Literal["greedy", "sabre", "fsabre", "risk_fsabre", "zne_aware"] = "greedy"
     restore_mapping: bool = True
-    engine: Literal["statevector", "mps"] = "statevector"
+    engine: Literal["statevector", "density_matrix", "mps"] = "statevector"
     seed: Optional[int] = None
-    shots: int = Field(0, description="Number of measurement samples. If 0, only pure state probabilities are calculated.")
-    noise_depol: float = Field(0.0, description="Depolarizing noise probability (0 to 1)")
-    noise_readout: float = Field(0.0, description="Readout flip probability (0 to 1)")
-    noise_amp_damp: float = Field(0.0, description="Amplitude damping gamma (0 to 1)")
-    noise_phase_damp: float = Field(0.0, description="Phase damping gamma (0 to 1)")
-    device_backend: Optional[str] = Field(None, description="Predefined device: fake_5q, fake_7q, ideal")
-    expectation_pauli: Optional[Dict[str, float]] = Field(None, description="Pauli string dict for expectation value, e.g. {'ZZ': -1.0, 'XI': 0.5}")
+    shots: int = Field(0, ge=0, le=50_000, description="Measurement samples (0 = analytical probabilities only).")
+    noise_depol: float = Field(0.0, ge=0.0, le=1.0, description="Depolarizing noise probability [0, 1]")
+    noise_readout: float = Field(0.0, ge=0.0, le=1.0, description="Readout flip probability [0, 1]")
+    noise_amp_damp: float = Field(0.0, ge=0.0, le=1.0, description="Amplitude damping gamma [0, 1]")
+    noise_phase_damp: float = Field(0.0, ge=0.0, le=1.0, description="Phase damping gamma [0, 1]")
+    device_backend: Optional[str] = Field(
+        None,
+        description="Device profile: fake_5q, fake_7q, fake_5q_bowtie, fake_5q_drifting, fake_4q_ring, fake_7q_hetero, qiskit_generic_5q_v2, heavy_hex_7q_drift, ideal",
+    )
+    expectation_pauli: Optional[Dict[str, float]] = Field(None, description="Pauli string dict, e.g. {'ZZ': -1.0, 'XI': 0.5}")
+    risk_kappa: float = Field(2.0, ge=0.0, le=10.0, description="Uncertainty multiplier kappa for risk_fsabre")
+    staleness_hours: float = Field(1.0, ge=0.0, le=168.0, description="Calibration staleness in hours")
+    enable_zne: bool = Field(False, description="Apply Zero-Noise Extrapolation (ZNE) to expectation_pauli")
+    zne_extrapolation: Literal["linear", "richardson", "exponential"] = "linear"
+    mitigate_readout: bool = True
+    neyman_shots: bool = Field(False, description="Use optimal OLS Neyman shot allocation across ZNE scales")
+    degraded_edge: Optional[List[int]] = Field(None, description="Optional [u, v] edge for live fault injection")
+    degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0, description="Error rate [0, 1] for degraded_edge")
+    provider_id: Optional[str] = Field(None, description="Optional QPU pricing catalog id for cost estimation")
+    include_plots: bool = Field(True, description="Include base64 Matplotlib PNG plots")
 
 
 class RunResponse(BaseModel):
     probabilities: List[float]
     classical_memory: Optional[dict]
+    logical_operations: List[dict] = []
     transpiled_operations: List[dict]
     nqubits: int
-    circuit_plot: Optional[str] = None # Base64 encoded PNG
-    histogram_plot: Optional[str] = None # Base64 encoded PNG
+    logical_nqubits: int = 0
+    circuit_plot: Optional[str] = None
+    histogram_plot: Optional[str] = None
     counts: Optional[dict] = None
     openqasm2: Optional[str] = None
     expectation_value: Optional[float] = None
     noise_summary: Optional[str] = None
+    mitigated_expectation: Optional[float] = None
+    zne_details: Optional[dict] = None
+    routing_layout: Optional[Dict[int, int]] = None
+    esp_estimate: Optional[float] = None
+    help_vs_harm: Optional[dict] = None
+    cost_analysis: Optional[dict] = None
+    execution_time_ms: float = 0.0
+    warnings: List[str] = []
+
+
+class PreFlightRequest(BaseModel):
+    source_type: Literal["json", "qasm"] = "qasm"
+    circuit: Optional[List[dict]] = None
+    qasm: Optional[str] = Field(None, max_length=100_000)
+    nqubits: Optional[int] = Field(None, ge=1, le=24)
+    total_shots: int = Field(1500, ge=10, le=100_000)
+    risk_kappa: float = Field(2.0, ge=0.0, le=10.0)
+    staleness_hours: float = Field(1.0, ge=0.0, le=168.0)
+    drift_draws: int = Field(30, ge=5, le=200)
+    expectation_pauli: Optional[Dict[str, float]] = None
+    degraded_edge: Optional[List[int]] = None
+    degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0)
+    vqa_evals_reference: int = Field(100, ge=1, le=10_000)
+    seed: int = 42
 
 
 class CircuitSaveRequest(BaseModel):
-    name: str
-    description: Optional[str] = None
-    qasm_code: str
-    category: Literal['algorithm', 'error_correction', 'benchmark', 'educational', 'custom']
+    name: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = Field(None, max_length=500)
+    qasm_code: str = Field(..., min_length=1, max_length=100_000)
+    category: Literal["algorithm", "error_correction", "benchmark", "educational", "custom"]
     tags: List[str] = []
-    num_qubits: int
-    num_gates: int = 0
+    num_qubits: int = Field(..., ge=1, le=24)
+    num_gates: int = Field(0, ge=0)
     expected_output: Optional[dict] = None
 
-app = FastAPI(title="QVM API", version="0.3.0")
+
+app = FastAPI(title="QVM API", version=QVM_VERSION)
+
+# OWASP A05 / Fetch Spec compliant CORS: never combine wildcard '*' with allow_credentials=True
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+if _raw_origins:
+    _allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+    _allow_creds = True
+else:
+    _allowed_origins = ["*"]
+    _allow_creds = False
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_allowed_origins,
+    allow_credentials=_allow_creds,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-QVM-Error-Line", "X-QVM-Error-Col"],
 )
 
-# Serve static web client if a compiled static build exists
-if os.path.exists("web/out"):
-    app.mount("/web", StaticFiles(directory="web/out"), name="web")
+# Mount zero-build static web UI (prefer web/index.html; fallback to web/out)
+_web_root = _REPO_ROOT / "web"
+_web_out = _web_root / "out"
+if (_web_root / "index.html").is_file():
+    app.mount("/web", StaticFiles(directory=str(_web_root), html=True), name="web")
+elif _web_out.is_dir():
+    app.mount("/web", StaticFiles(directory=str(_web_out), html=True), name="web")
+
+
+def _device_registry(num_qubits: int = 5) -> Dict[str, Any]:
+    return {
+        "fake_5q": DeviceBackend.fake_5q_device,
+        "fake_7q": DeviceBackend.fake_7q_device,
+        "fake_5q_bowtie": DeviceBackend.fake_5q_bowtie,
+        "fake_5q_drifting": DeviceBackend.fake_5q_drifting,
+        "fake_4q_ring": DeviceBackend.fake_4q_ring,
+        "fake_7q_hetero": DeviceBackend.fake_7q_heterogeneous,
+        "qiskit_generic_5q_v2": lambda: DeviceBackend.load_builtin_calibration("qiskit_generic_5q_v2"),
+        "heavy_hex_7q_drift": lambda: DeviceBackend.load_builtin_calibration("heavy_hex_7q_drift"),
+        "ideal": lambda: DeviceBackend.ideal(num_qubits),
+    }
 
 
 @app.get("/")
 def root():
     return {
         "status": "Quantum Virtual Machine (QVM) API is active",
-        "version": "0.5.1",
-        "frontend": "https://quantum-virtual-machine.vercel.app",
+        "version": QVM_VERSION,
+        "frontend": "/web/index.html",
         "endpoints": {
-            "/health": "GET - check API health",
-            "/run": "POST - run simulation program",
-            "/circuits": "GET - list available circuits",
-            "/history": "GET - retrieve execution logs"
-        }
+            "/health": "GET - check API health & version",
+            "/run": "POST - run simulation, transpilation, ZNE/REM & QPU cost estimation",
+            "/preflight": "POST - multi-topology Pre-Flight Viability, Drift & QPU Cost Gatekeeper",
+            "/api/devices": "GET - hardware device coupling graphs & calibration profiles",
+            "/api/pricing": "GET - versioned cloud QPU pricing catalog",
+            "/api/docs": "GET - bundled QVM documentation & tutorial index",
+            "/circuits": "GET/POST - circuit library (optional Supabase)",
+            "/history": "GET - execution logs (optional Supabase)",
+        },
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "version": QVM_VERSION,
+        "supabase_configured": supabase is not None,
+    }
+
+
+@app.get("/api/pricing")
+def get_pricing():
+    """Return the versioned offline cloud QPU pricing catalog."""
+    return load_pricing_catalog()
+
+
+@app.get("/api/devices")
+def list_devices():
+    """Return coupling graphs, error rates, and provenance metadata for built-in devices."""
+    reg = _device_registry()
+    out = []
+    for key in (
+        "fake_5q",
+        "fake_5q_bowtie",
+        "fake_5q_drifting",
+        "fake_4q_ring",
+        "fake_7q_hetero",
+        "fake_7q",
+        "qiskit_generic_5q_v2",
+        "heavy_hex_7q_drift",
+    ):
+        dev = reg[key]()
+        arch = dev.to_target_architecture()
+        out.append(
+            {
+                "id": key,
+                "name": dev.name,
+                "num_qubits": dev.num_qubits,
+                "edges": [[u, v] for (u, v) in sorted(dev.topology.keys())],
+                "edge_errors": {
+                    f"{u}-{v}": round(float(arch.edge_errors.get((min(u, v), max(u, v)), 0.01)), 6)
+                    for (u, v) in sorted(dev.topology.keys())
+                },
+                "edge_error_stds": {
+                    f"{u}-{v}": round(float(dev.edge_error_stds.get((min(u, v), max(u, v)), 0.002)), 6)
+                    for (u, v) in sorted(dev.topology.keys())
+                },
+                "readout_errors": [round(float(r), 6) for r in dev.readout_errors],
+                "tls_edges": [f"{u}-{v}" for (u, v) in sorted(dev.tls_spike_profiles.keys())],
+                "metadata": getattr(dev, "metadata", {}),
+            }
+        )
+    return {"devices": out}
+
+
+@app.get("/api/docs")
+def list_docs():
+    """List bundled QVM Markdown guides and tutorials cleanly."""
+    if not _DOCS_DIR.is_dir():
+        return {"docs": []}
+    docs = []
+    for path in sorted(_DOCS_DIR.glob("*.md")):
+        slug = path.stem
+        prefix_match = re.match(r"^(\d+)_", slug)
+        prefix = prefix_match.group(1) if prefix_match else "999"
+        title = re.sub(r"^\d+_", "", slug).replace("_", " ")
+        docs.append({"slug": slug, "prefix": prefix, "title": title})
+    return {"docs": docs}
+
+
+@app.get("/api/docs/{slug}")
+def get_doc(slug: str):
+    """Return a single allowlisted documentation Markdown article (CWE-22 safe)."""
+    if not _DOC_SLUG_RE.match(slug):
+        raise HTTPException(status_code=400, detail="Invalid documentation slug")
+    candidate = (_DOCS_DIR / f"{slug}.md").resolve()
+    if not candidate.is_relative_to(_DOCS_DIR) or not candidate.is_file():
+        raise HTTPException(status_code=404, detail="Documentation article not found")
+    raw = candidate.read_text(encoding="utf-8")
+    # Strip optional YAML frontmatter cleanly
+    content = re.sub(r"^---\r?\n[\s\S]*?\r?\n---\r?\n*", "", raw)
+    title = re.sub(r"^\d+_", "", slug).replace("_", " ")
+    return {"slug": slug, "title": title, "content": content}
 
 
 @app.get("/circuits")
 def list_circuits(category: Optional[str] = None):
     """Retrieve circuit library from Supabase."""
     if supabase is None:
-        return {"error": "Supabase not configured"}
-    
+        return {"circuits": [], "warning": "Supabase not configured"}
+
     query = supabase.table("circuit_library").select("*").order("created_at", desc=True)
     if category:
         query = query.eq("category", category)
-        
+
     try:
         res = query.execute()
         return {"circuits": res.data}
@@ -140,7 +312,7 @@ def save_circuit(req: CircuitSaveRequest):
     """Save a new circuit to the library."""
     if supabase is None:
         return {"error": "Supabase not configured"}
-        
+
     try:
         res = supabase.table("circuit_library").insert(req.model_dump()).execute()
         return {"status": "success", "data": res.data[0]}
@@ -149,13 +321,20 @@ def save_circuit(req: CircuitSaveRequest):
 
 
 @app.get("/history")
-def list_history(limit: int = 10):
+def list_history(limit: int = 20):
     """Retrieve recent simulation runs from Supabase."""
+    safe_limit = max(1, min(100, int(limit)))
     if supabase is None:
-        return {"error": "Supabase not configured"}
-        
+        return {"history": [], "warning": "Supabase not configured"}
+
     try:
-        res = supabase.table("simulation_runs").select("id,created_at,engine,num_qubits,num_gates,shots,execution_time_ms").order("created_at", desc=True).limit(limit).execute()
+        res = (
+            supabase.table("simulation_runs")
+            .select("id,created_at,engine,num_qubits,num_gates,shots,execution_time_ms")
+            .order("created_at", desc=True)
+            .limit(safe_limit)
+            .execute()
+        )
         return {"history": res.data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -163,101 +342,376 @@ def list_history(limit: int = 10):
 
 def fig_to_base64(fig):
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches='tight')
+    fig.savefig(buf, format="png", bbox_inches="tight")
     buf.seek(0)
     img_str = base64.b64encode(buf.read()).decode("utf-8")
     plt.close(fig)
     return img_str
 
 
-@app.post("/run", response_model=RunResponse)
-def run(req: RunRequest):
+def _raise_parse_http_error(exc: Exception) -> None:
+    headers = {}
+    if isinstance(exc, UnexpectedInput):
+        line = getattr(exc, "line", None)
+        col = getattr(exc, "column", None)
+        if line is not None:
+            headers["X-QVM-Error-Line"] = str(line)
+        if col is not None:
+            headers["X-QVM-Error-Col"] = str(col)
+        msg = f"Parse error (line {line}, col {col}): {str(exc).splitlines()[0]}"
+        raise HTTPException(status_code=400, detail=msg, headers=headers)
+    raise HTTPException(status_code=400, detail=f"Parse error: {exc}")
+
+
+@app.post("/preflight")
+def preflight(req: PreFlightRequest):
+    t0 = time.perf_counter()
     try:
         qc = _parse_request(req)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Parse error: {e}")
+        _raise_parse_http_error(e)
 
-    # Transpile if requested
-    if req.transpile:
+    try:
+        obs = Hamiltonian.from_dict(req.expectation_pauli) if req.expectation_pauli else None
+        deg_edge = (
+            (int(req.degraded_edge[0]), int(req.degraded_edge[1]))
+            if req.degraded_edge and len(req.degraded_edge) == 2
+            else None
+        )
+        report = run_preflight_advisor(
+            qc,
+            observable=obs,
+            total_shots=req.total_shots,
+            risk_kappa=req.risk_kappa,
+            staleness_hours=req.staleness_hours,
+            drift_draws=req.drift_draws,
+            degraded_edge=deg_edge,
+            degraded_error=req.degraded_error,
+            seed=req.seed,
+        )
+        # Attach hardware-accurate multi-vendor QPU cost analysis
+        best_row = next(
+            (r for r in report["topologies"] if r["topology"] == report["recommended_topology"]),
+            report["topologies"][0],
+        )
+        # Reconstruct approximate routed gate count using recommended topology's CX delta
+        routed_proxy = qc
         try:
-            arch = get_linear_architecture(qc.num_qubits)
-            transpiler = Transpiler(arch, strategy=req.routing, restore_mapping=req.restore_mapping)
+            reg = _device_registry(qc.num_qubits)
+            if best_row["topology"] in reg:
+                dev = _apply_degraded_override(reg[best_row["topology"]](), deg_edge, req.degraded_error)
+                routed_proxy = Transpiler(
+                    dev.to_target_architecture(),
+                    strategy="risk_fsabre",
+                    restore_mapping=False,
+                    risk_kappa=req.risk_kappa,
+                    staleness_hours=req.staleness_hours,
+                    optimize_layout=True,
+                    expand_swaps=True,
+                ).transpile(Simulator._strip_terminal_measures(qc).lowered())
+        except Exception:
+            routed_proxy = qc
+
+        report["cost_analysis"] = estimate_preflight_cost_analysis(
+            qc,
+            routed_proxy,
+            shots=req.total_shots,
+            observable=obs,
+            help_vs_harm=report.get("help_vs_harm"),
+            vqa_evals_reference=req.vqa_evals_reference,
+        )
+        report["execution_time_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return report
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Pre-flight error: {e}")
+
+
+@app.post("/run", response_model=RunResponse)
+def run(req: RunRequest):
+    t0 = time.perf_counter()
+    warnings_list: List[str] = []
+
+    try:
+        qc = _parse_request(req)
+    except Exception as e:
+        _raise_parse_http_error(e)
+
+    logical_nqubits = qc.num_qubits
+    logical_qc_copy = qc
+    logical_operations = [dict(op) for op in qc.operations]
+
+    # Engine qubit resource bounds (OWASP API4)
+    engine_limits = {"statevector": 14, "density_matrix": 8, "mps": 24}
+    max_q = engine_limits[req.engine]
+    if logical_nqubits > max_q:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Circuit has {logical_nqubits} qubits, exceeding '{req.engine}' limit ({max_q}).",
+        )
+
+    try:
+        device, noise_model = _resolve_device_and_noise(req, logical_nqubits)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Device/noise error: {e}")
+
+    # Guard: MPS is noiseless; never silently ignore noise while reporting noise_summary
+    if req.engine == "mps" and (
+        (noise_model is not None and noise_model.has_noise())
+        or req.noise_depol > 0
+        or req.noise_readout > 0
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="MPSSimulator does not support noise models; use 'density_matrix' (<=8 qubits) or 'statevector' for noisy runs.",
+        )
+
+    obs = None
+    if req.expectation_pauli:
+        try:
+            obs = Hamiltonian.from_dict(req.expectation_pauli)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Observable error: {e}")
+
+    if req.enable_zne and obs is None:
+        warnings_list.append("ZNE enabled without an expectation_pauli observable; ZNE was skipped.")
+
+    arch = device.to_target_architecture() if device is not None else get_linear_architecture(logical_nqubits)
+    routing_layout: Optional[Dict[int, int]] = None
+
+    if req.transpile:
+        if arch.num_qubits < logical_nqubits:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Selected device '{arch.name}' has {arch.num_qubits} qubits, fewer than circuit ({logical_nqubits}).",
+            )
+        if arch.num_qubits > max_q:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Target device '{arch.name}' ({arch.num_qubits} qubits) exceeds '{req.engine}' limit ({max_q}).",
+            )
+        try:
+            transpiler = Transpiler(
+                arch,
+                strategy=req.routing,
+                restore_mapping=req.restore_mapping,
+                noise_model=noise_model,
+                risk_kappa=req.risk_kappa,
+                staleness_hours=req.staleness_hours,
+                optimize_layout=(req.routing in ("fsabre", "risk_fsabre", "zne_aware")),
+                observable=obs,
+            )
             qc = transpiler.transpile(qc)
+            routing_layout = transpiler.last_final_layout
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Transpilation error: {e}")
 
     # Simulation
     try:
         counts = None
-        noise_model = _build_noise_model(req, qc.num_qubits)
         noise_summary = noise_model.summary() if noise_model and noise_model.has_noise() else None
+        mem: dict = {}
+        is_dynamic = Simulator._is_dynamic(qc)
+        pre_meas_qc = qc if is_dynamic else Simulator._strip_terminal_measures(qc)
 
         if req.engine == "mps":
             sim = MPSSimulator()
-            _, mem = sim.simulate(qc, seed=req.seed)
-            probs = np.abs(sim.get_statevector())**2
+            _, mem = sim.simulate(pre_meas_qc, seed=req.seed)
+            if qc.num_qubits <= 14:
+                probs = np.abs(sim.get_statevector()) ** 2
+                probs_sum = float(np.sum(probs))
+                if probs_sum > 0:
+                    probs = probs / probs_sum
+            else:
+                probs = np.array([], dtype=float)
+                warnings_list.append(
+                    f"Full 2^{qc.num_qubits} analytical statevector omitted for MPS (>14 qubits); use shot counts."
+                )
             if req.shots > 0:
                 counts = sim.sample(qc, shots=req.shots, seed=req.seed)
+        elif req.engine == "density_matrix":
+            dm = DensityMatrixSimulator(max_qubits=max(8, qc.num_qubits))
+            rho = dm.simulate_density_matrix(qc, noise_model=noise_model)
+            probs = dm.get_probabilities(rho, noise_model=noise_model, num_qubits=qc.num_qubits)
+            if req.shots > 0:
+                counts = dm.sample(qc, shots=req.shots, seed=req.seed, noise_model=noise_model)
         else:
             sim = Simulator()
-            state, mem = sim.simulate(qc, seed=req.seed)
-            probs = np.abs(state)**2
+            # Run full circuit once if dynamic (captures classical_memory); otherwise evaluate pre-measurement statevector
+            if is_dynamic:
+                state, mem = sim.simulate(qc, seed=req.seed)
+                probs = np.abs(state) ** 2
+            elif noise_model and noise_model.has_noise() and qc.num_qubits <= 8:
+                dm = DensityMatrixSimulator(max_qubits=8)
+                rho = dm.simulate_density_matrix(qc, noise_model=noise_model)
+                probs = dm.get_probabilities(rho, noise_model=noise_model, num_qubits=qc.num_qubits)
+            else:
+                state, mem = sim.simulate(pre_meas_qc, seed=req.seed)
+                probs = np.abs(state) ** 2
+
             if req.shots > 0:
                 if noise_model and noise_model.has_noise():
-                    counts = sim.sample(qc, shots=req.shots, seed=req.seed,
-                                       noise_model=noise_model)
+                    counts = sim.sample(qc, shots=req.shots, seed=req.seed, noise_model=noise_model)
                 else:
                     counts = sim.sample(
                         qc,
                         shots=req.shots,
                         seed=req.seed,
                         depol_prob=req.noise_depol,
-                        readout_error=req.noise_readout
+                        readout_error=req.noise_readout,
                     )
 
-        # Expectation value
+        # Expectation value & optional ZNE
         exp_val = None
-        if req.expectation_pauli:
-            obs = Hamiltonian.from_dict(req.expectation_pauli)
-            exp_val = float(sim.expectation_value(qc, obs, seed=req.seed)) if req.engine == "statevector" else None
+        mitigated_exp = None
+        zne_details = None
+        help_vs_harm = None
+        if obs is not None and req.engine != "mps":
+            phys_obs = (
+                _map_observable_to_physical(obs, routing_layout, logical_nqubits, qc.num_qubits)
+                if routing_layout is not None
+                else obs
+            )
+            sv_sim = Simulator()
+            sim_method = "density_matrix" if req.engine == "density_matrix" else "auto"
+            shot_budget = req.shots if req.shots > 0 else 1024
+            exp_val = float(
+                sv_sim.expectation_value(
+                    qc,
+                    phys_obs,
+                    seed=req.seed,
+                    noise_model=noise_model,
+                    method=sim_method,
+                    shots=shot_budget,
+                    include_readout=bool(noise_model and noise_model._readout_errors),
+                )
+            )
+            if req.enable_zne and noise_model and noise_model.has_noise():
+                z_res = apply_zne(
+                    qc,
+                    phys_obs,
+                    sv_sim,
+                    noise_model,
+                    extrapolation=req.zne_extrapolation,
+                    mitigate_readout=req.mitigate_readout,
+                    shots=shot_budget,
+                    neyman_shots=req.neyman_shots,
+                    method=sim_method,
+                    seed=req.seed,
+                    return_details=True,
+                )
+                mitigated_exp = float(z_res.mitigated_value)
+                zne_details = {
+                    "raw_value": float(z_res.raw_value),
+                    "mitigated_value": float(z_res.mitigated_value),
+                    "scale_factors": list(z_res.scale_factors),
+                    "effective_scales": list(z_res.effective_scales),
+                    "expectation_values": list(z_res.expectation_values),
+                    "extrapolation": z_res.extrapolation,
+                    "variance_amplification": float(z_res.variance_amplification),
+                    "readout_mitigated": bool(z_res.readout_mitigated),
+                    "shots_per_scale": list(z_res.shots_per_scale),
+                }
+                help_vs_harm = evaluate_zne_help_vs_harm(
+                    qc,
+                    phys_obs,
+                    noise_model,
+                    total_shots=shot_budget * len(z_res.scale_factors),
+                    scales=z_res.effective_scales,
+                    extrapolation=req.zne_extrapolation,
+                    mitigate_readout=req.mitigate_readout,
+                )
 
-        # Ensure all numpy types are converted for JSON
-        serializable_mem = {}
-        for k, v in mem.items():
-            if isinstance(v, np.ndarray):
-                serializable_mem[k] = v.tolist()
-            else:
-                serializable_mem[k] = v
+        esp_estimate = (
+            estimate_esp(
+                qc,
+                arch,
+                noise_model,
+                active_qubits=list(routing_layout.values()) if routing_layout else None,
+            )
+            if (noise_model is not None and noise_model.has_noise()) or req.transpile
+            else None
+        )
 
+        # QPU Cost estimate for this run
+        cost_shots = req.shots if req.shots > 0 else 1000
+        if req.provider_id:
+            cost_analysis = {
+                "selected": estimate_circuit_cost(
+                    qc,
+                    shots=cost_shots,
+                    provider_id=req.provider_id,
+                    observable=obs,
+                    zne_scales=zne_details["effective_scales"] if zne_details else None,
+                    neyman=req.neyman_shots,
+                    logical_circuit=logical_qc_copy,
+                )
+            }
+        else:
+            cost_analysis = estimate_preflight_cost_analysis(
+                logical_qc_copy,
+                qc,
+                shots=cost_shots,
+                observable=obs,
+                help_vs_harm=help_vs_harm,
+            )
+
+        serializable_mem = {
+            k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in mem.items()
+        }
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Simulation error: {e}")
 
-    # Generate Visualizations
+    # Optional OpenQASM 2.0 export (strict interop: report warning rather than crashing dynamic loops)
+    openqasm2_out = None
+    try:
+        openqasm2_out = to_openqasm2(qc)
+    except UnsupportedGateError as e:
+        warnings_list.append(f"OpenQASM 2.0 export unavailable: {e}")
+
+    # Optional server-side Matplotlib plots
     circuit_b64 = None
     hist_b64 = None
-    try:
-        fig_c = plot_circuit(qc, title="Executed Physical Circuit")
-        circuit_b64 = fig_to_base64(fig_c)
-        
-        fig_h = plot_histogram(probs, title="Simulation Probabilities")
-        hist_b64 = fig_to_base64(fig_h)
-    except Exception as e:
-        print(f"Viz error: {e}") # Non-fatal
+    if req.include_plots:
+        try:
+            fig_c = plot_circuit(qc, title="Executed Physical Circuit")
+            circuit_b64 = fig_to_base64(fig_c)
+            if len(probs) > 0:
+                fig_h = plot_histogram(probs, title="Simulation Probabilities")
+                hist_b64 = fig_to_base64(fig_h)
+            elif counts:
+                fig_h = plot_histogram(counts, title="Sampled Measurement Counts")
+                hist_b64 = fig_to_base64(fig_h)
+        except Exception as e:
+            warnings_list.append(f"Plot generation warning: {e}")
+
+    exec_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     response = RunResponse(
         probabilities=list(map(float, probs)),
         classical_memory=serializable_mem,
+        logical_operations=logical_operations,
         transpiled_operations=qc.operations,
         nqubits=qc.num_qubits,
+        logical_nqubits=logical_nqubits,
         circuit_plot=circuit_b64,
         histogram_plot=hist_b64,
         counts=counts,
-        openqasm2=to_openqasm2(qc),
+        openqasm2=openqasm2_out,
         expectation_value=exp_val,
         noise_summary=noise_summary,
+        mitigated_expectation=mitigated_exp,
+        zne_details=zne_details,
+        routing_layout=routing_layout,
+        esp_estimate=esp_estimate,
+        help_vs_harm=help_vs_harm,
+        cost_analysis=cost_analysis,
+        execution_time_ms=exec_ms,
+        warnings=warnings_list,
     )
 
-    # Log to Supabase
     if supabase is not None:
         try:
             run_data = {
@@ -272,7 +726,8 @@ def run(req: RunRequest):
                 "probabilities": list(map(float, probs)),
                 "counts": counts,
                 "expectation_value": exp_val,
-                "classical_memory": serializable_mem
+                "classical_memory": serializable_mem,
+                "execution_time_ms": exec_ms,
             }
             supabase.table("simulation_runs").insert(run_data).execute()
         except Exception as e:
@@ -281,50 +736,66 @@ def run(req: RunRequest):
     return response
 
 
-def _build_noise_model(req: RunRequest, num_qubits: int) -> Optional[NoiseModel]:
-    """Build a NoiseModel from request parameters."""
+def _resolve_device_and_noise(req: RunRequest, num_qubits: int) -> Tuple[Optional[DeviceBackend], Optional[NoiseModel]]:
+    """Build optional DeviceBackend and NoiseModel from request parameters."""
     if req.device_backend:
-        device_map = {
-            "fake_5q": DeviceBackend.fake_5q_device,
-            "fake_7q": DeviceBackend.fake_7q_device,
-            "ideal": lambda: DeviceBackend.ideal(num_qubits),
-        }
+        device_map = _device_registry(num_qubits)
         if req.device_backend not in device_map:
             raise ValueError(f"Unknown device: {req.device_backend}")
-        return device_map[req.device_backend]().to_noise_model()
+        dev = device_map[req.device_backend]()
+        deg_edge = (
+            (int(req.degraded_edge[0]), int(req.degraded_edge[1]))
+            if req.degraded_edge and len(req.degraded_edge) == 2
+            else None
+        )
+        dev = _apply_degraded_override(dev, deg_edge, req.degraded_error)
+        return dev, dev.to_noise_model()
 
-    if req.noise_amp_damp > 0 or req.noise_phase_damp > 0:
+    # Build a full NoiseModel whenever ANY custom noise parameter is positive so
+    # esp_estimate, noise_summary, probabilities, and counts remain consistent.
+    if (
+        req.noise_amp_damp > 0
+        or req.noise_phase_damp > 0
+        or req.noise_depol > 0
+        or req.noise_readout > 0
+    ):
         model = NoiseModel()
-        all_1q = ["h", "x", "y", "z", "rx", "ry", "rz", "p", "sx", "s", "t", "id"]
+        all_1q = ["h", "x", "y", "z", "rx", "ry", "rz", "p", "sx", "sxdg", "s", "sdg", "t", "tdg", "id"]
         if req.noise_amp_damp > 0:
-            model.add_all_qubit_quantum_error(
-                NoiseChannel.amplitude_damping(req.noise_amp_damp), all_1q)
+            model.add_all_qubit_quantum_error(NoiseChannel.amplitude_damping(req.noise_amp_damp), all_1q)
         if req.noise_phase_damp > 0:
-            model.add_all_qubit_quantum_error(
-                NoiseChannel.phase_damping(req.noise_phase_damp), all_1q)
+            model.add_all_qubit_quantum_error(NoiseChannel.phase_damping(req.noise_phase_damp), all_1q)
         if req.noise_depol > 0:
-            model.add_all_qubit_quantum_error(
-                NoiseChannel.depolarizing(req.noise_depol), all_1q)
-        return model
+            model.add_all_qubit_quantum_error(NoiseChannel.depolarizing(req.noise_depol), all_1q)
+            model.add_all_qubit_quantum_error(NoiseChannel.depolarizing_2q(req.noise_depol), ["cx", "cz", "swap"])
+        if req.noise_readout > 0:
+            r = float(req.noise_readout)
+            cm = np.array([[1.0 - r, r], [r, 1.0 - r]])
+            model.add_readout_error(cm, list(range(num_qubits)))
+        return None, model
 
-    return None
+    return None, None
 
 
-def _parse_request(req: RunRequest):
+def _build_noise_model(req: RunRequest, num_qubits: int) -> Optional[NoiseModel]:
+    """Backwards-compatible wrapper returning only the NoiseModel."""
+    _, model = _resolve_device_and_noise(req, num_qubits)
+    return model
+
+
+def _parse_request(req):
     if req.source_type == "json":
         if req.circuit is None or req.nqubits is None:
             raise ValueError("circuit and nqubits are required for source_type=json")
         return QASMParser.parse(req.circuit, req.nqubits)
-    else:
-        if not req.qasm:
-            raise ValueError("qasm text required for source_type=qasm")
-        if "OPENQASM 3" in req.qasm.upper():
-            parser3 = OpenQASM3Parser()
-            return parser3.parse(req.qasm)
-        else:
-            return OpenQASM2Parser.parse(req.qasm)
+    if not req.qasm:
+        raise ValueError("qasm text required for source_type=qasm")
+    if "OPENQASM 3" in req.qasm.upper():
+        return OpenQASM3Parser().parse(req.qasm)
+    return OpenQASM2Parser.parse(req.qasm)
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("api.app:app", host="127.0.0.1", port=8000, reload=False)

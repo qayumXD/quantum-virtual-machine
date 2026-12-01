@@ -1,0 +1,50 @@
+{
+  "name": "heavy_hex_7q_drift",
+  "num_qubits": 7,
+  "topology": [[0, 1], [1, 2], [1, 3], [3, 5], [4, 5], [5, 6]],
+  "single_gate_errors": {
+    "default": 0.0008
+  },
+  "two_gate_errors": {
+    "cx": 0.011,
+    "cz": 0.011,
+    "swap": 0.033
+  },
+  "edge_two_gate_errors": {
+    "0-1": 0.009,
+    "1-2": 0.011,
+    "1-3": 0.012,
+    "3-5": 0.010,
+    "4-5": 0.008,
+    "5-6": 0.0095
+  },
+  "edge_error_stds": {
+    "0-1": 0.002,
+    "1-2": 0.038,
+    "1-3": 0.0025,
+    "3-5": 0.0022,
+    "4-5": 0.0018,
+    "5-6": 0.0021
+  },
+  "tls_spike_profiles": {
+    "1-2": {
+      "spike_prob": 0.25,
+      "spike_error": 0.135
+    }
+  },
+  "readout_errors": {
+    "0": 0.018,
+    "1": 0.021,
+    "2": 0.032,
+    "3": 0.016,
+    "4": 0.015,
+    "5": 0.019,
+    "6": 0.017
+  },
+  "metadata": {
+    "source": "QVM Heavy-Hex 7Q Calibration-Drift Benchmark Profile (synthetic TLS model inspired by published superconducting ranges)",
+    "captured_at": "2026-12-01",
+    "connectivity_class": "superconducting_planar",
+    "notes": "Portable JSON template matching DeviceBackend.from_calibration_json(); replace values with IBM Open Plan backend.properties() or phanerozoic/qiskit-calibration-drift snapshots."
+  }
+}

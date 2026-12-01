@@ -100,6 +100,42 @@ class OpenQASM3Parser:
         for child in node.children:
             self._find_declarations(child)
 
+    _CONSTANTS = {
+        "pi": float(np.pi),
+        "tau": float(2.0 * np.pi),
+        "e": float(np.e),
+    }
+
+    def _eval_numeric(self, node) -> float:
+        """Evaluate a numeric / arithmetic angle expression cleanly."""
+        if isinstance(node, Token):
+            if node.type in ("INT", "NUMBER"):
+                return float(node)
+            if node.type == "CNAME":
+                key = str(node).lower()
+                if key in self._CONSTANTS:
+                    return self._CONSTANTS[key]
+                raise ValueError(f"Unknown symbolic constant '{node}' in gate angle expression")
+        if isinstance(node, Tree):
+            if node.data == "add_expr":
+                return self._eval_numeric(node.children[0]) + self._eval_numeric(node.children[1])
+            if node.data == "sub_expr":
+                return self._eval_numeric(node.children[0]) - self._eval_numeric(node.children[1])
+            if node.data == "mul_expr":
+                return self._eval_numeric(node.children[0]) * self._eval_numeric(node.children[1])
+            if node.data == "div_expr":
+                denom = self._eval_numeric(node.children[1])
+                if denom == 0.0:
+                    raise ValueError("Division by zero in gate angle expression")
+                return self._eval_numeric(node.children[0]) / denom
+            if node.data == "neg_expr":
+                return -self._eval_numeric(node.children[0])
+            if node.data == "pos_expr":
+                return +self._eval_numeric(node.children[0])
+            if len(node.children) == 1:
+                return self._eval_numeric(node.children[0])
+        return float(node)
+
     def _evaluate(self, node):
         """Recursively evaluates atomic expressions (qubits, bit_idxs, boolean logic)."""
         if isinstance(node, Token):
@@ -132,7 +168,7 @@ class OpenQASM3Parser:
         elif node.data == "cond_simple":
             return {"register": str(node.children[0]), "index": 0, "value": int(node.children[1])}
         elif node.data == "arguments":
-            return [self._evaluate(c) for c in node.children]
+            return [self._eval_numeric(c) for c in node.children]
         elif node.data == "duration":
             return f"{node.children[0]}{node.children[1]}"
         
@@ -148,6 +184,11 @@ class OpenQASM3Parser:
             params = self._evaluate(node.children[1]) if node.children[1] else []
             qubits = self._evaluate(node.children[2])
             self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
+            return
+
+        elif node.data == "barrier_call":
+            qubits = self._evaluate(node.children[0]) if node.children and node.children[0] is not None else list(range(self.qc.num_qubits))
+            self.qc.add_operation("barrier", qubits=qubits, condition=current_condition)
             return
         
         elif node.data == "measurement":
@@ -166,11 +207,16 @@ class OpenQASM3Parser:
             self.qc.add_operation("classical_op", qubits=[], classical_op=cop, condition=current_condition)
             return
 
-        elif node.data == "if_statement":
+        elif node.data in ("if_statement", "if_block"):
             condition = self._evaluate(node.children[0])
             program_block = node.children[1]
             for stmt in program_block.children:
                 self._process_node(stmt, condition)
+            return
+
+        elif node.data == "if_single":
+            condition = self._evaluate(node.children[0])
+            self._process_node(node.children[1], condition)
             return
         
         elif node.data == "for_loop":

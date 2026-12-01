@@ -1,0 +1,70 @@
+# tests/test_preflight.py
+
+"""Unit and integration tests for src/qvm/preflight.py."""
+
+import numpy as np
+
+from qvm.ir import QuantumCircuit
+from qvm.noise import DeviceBackend
+from qvm.observable import Hamiltonian
+from qvm.preflight import estimate_esp, evaluate_zne_help_vs_harm, run_preflight_advisor
+
+
+def test_estimate_esp_decreases_with_deeper_noisy_circuit():
+    dev = DeviceBackend.fake_5q_bowtie()
+    arch = dev.to_target_architecture()
+    nm = dev.to_noise_model()
+
+    qc_clean = QuantumCircuit(3)
+    qc_clean.add_operation("h", [1])
+    qc_clean.add_operation("cx", [1, 2])
+
+    qc_bad = QuantumCircuit(3)
+    qc_bad.add_operation("h", [0])
+    qc_bad.add_operation("cx", [0, 1])  # 14% degraded link
+
+    assert estimate_esp(qc_clean, arch, nm) > estimate_esp(qc_bad, arch, nm)
+
+
+def test_help_vs_harm_flips_with_shot_budget():
+    from benchmarks.algos.q31_vqe_h2 import H, ansatz
+
+    qc = ansatz([0.0, 0.0, 0.0, 0.22])
+    nm_gate = DeviceBackend.fake_5q_bowtie(degraded_error=0.01, healthy_error=0.01, readout_error=0.0).to_noise_model()
+
+    low_budget = evaluate_zne_help_vs_harm(
+        qc, H, nm_gate, total_shots=1500, scales=(1.0, 1.5, 2.0),
+        dm_exact_raw=-1.83954, dm_exact_ideal=-1.85728,
+    )
+    high_budget = evaluate_zne_help_vs_harm(
+        qc, H, nm_gate, total_shots=15000, scales=(1.0, 1.5, 2.0),
+        dm_exact_raw=-1.83954, dm_exact_ideal=-1.85728,
+    )
+    assert low_budget["verdict"] == "RAW_EQUAL_BUDGET_BETTER"
+    assert high_budget["verdict"] == "APPLY_ZNE"
+    assert low_budget["min_recommended_shots"] is not None
+    assert 3000 < low_budget["min_recommended_shots"] < 12000
+
+
+def test_run_preflight_advisor_multi_topology_and_fault_injection():
+    qc = QuantumCircuit(4)
+    qc.add_operation("h", [0])
+    for i in range(3):
+        qc.add_operation("cx", [i, i + 1])
+
+    obs = Hamiltonian.from_dict({"ZZZZ": 1.0})
+    report = run_preflight_advisor(
+        qc,
+        observable=obs,
+        total_shots=2000,
+        risk_kappa=2.0,
+        staleness_hours=1.0,
+        drift_draws=15,
+        degraded_edge=(0, 1),
+        degraded_error=0.14,
+        seed=42,
+    )
+    assert len(report["topologies"]) == 4
+    assert report["recommended_topology"] in {t["topology"] for t in report["topologies"]}
+    drifting = next(t for t in report["topologies"] if t["topology"] == "fake_5q_drifting")
+    assert drifting["drift_risk_p5"] >= drifting["drift_hop_p5"]

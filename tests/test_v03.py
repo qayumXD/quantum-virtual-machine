@@ -265,6 +265,52 @@ class TestDeviceBackend:
         assert not model.has_noise()
 
 
+class TestVectorizedKrausAndDensityMatrix:
+    def test_noise_channel_scale_and_model_scale_errors(self):
+        ch = NoiseChannel.depolarizing(0.02)
+        assert ch.scale(0.0).validate()
+        assert ch.scale(2.0)._params["p"] == pytest.approx(0.04)
+        assert ch.scale(100.0)._params["p"] == pytest.approx(1.0)
+
+        nm = DeviceBackend.fake_5q_device().to_noise_model()
+        scaled = nm.scale_errors(2.0)
+        assert scaled.get_error_rate("cx", [0, 1]) == pytest.approx(0.02)
+        # Readout preserved unscaled by default
+        np.testing.assert_allclose(scaled.get_readout_error(0), nm.get_readout_error(0))
+
+    def test_vectorized_kraus_matches_embed_operator(self):
+        rng = np.random.default_rng(7)
+        psi = rng.normal(size=2 ** 4) + 1j * rng.normal(size=2 ** 4)
+        psi /= np.linalg.norm(psi)
+        op2 = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
+        ref = NoiseChannel._embed_operator(op2, [0, 2], 4) @ psi
+
+        psi_t = psi.reshape([2] * 4)
+        a0, a1 = 4 - 1 - 0, 4 - 1 - 2
+        psi_m = np.moveaxis(psi_t, [a0, a1], [0, 1]).reshape(4, -1)
+        out_m = (op2 @ psi_m).reshape((2, 2, 2, 2))
+        vec = np.moveaxis(out_m, [0, 1], [a0, a1]).reshape(-1)
+        np.testing.assert_allclose(vec, ref, atol=1e-13)
+
+    def test_estimate_expectation_and_dm_handle_x_and_y_paulis(self):
+        from qvm.simulator import DensityMatrixSimulator
+
+        qc = QuantumCircuit(2)
+        qc.add_operation("h", [0])
+        qc.add_operation("ry", [1], params=[0.7])
+        qc.add_operation("cx", [0, 1])
+
+        H = Hamiltonian.from_dict({"XX": 0.5, "YY": -0.3, "ZI": 0.4, "IZ": -0.2})
+        sim = Simulator()
+        dm = DensityMatrixSimulator()
+        exact = sim.expectation_value(qc, H)
+        dm_val = dm.expectation_value(qc, H)
+        est = sim.estimate_expectation(qc, H, shots=8000, seed=42)
+
+        assert abs(dm_val - exact) < 1e-12
+        assert abs(est - exact) < 0.04
+
+
 # ============================================================
 # Integration Tests
 # ============================================================

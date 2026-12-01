@@ -1,0 +1,38 @@
+{
+  "name": "qiskit_generic_5q_v2",
+  "num_qubits": 5,
+  "topology": [[0, 1], [1, 2], [2, 3], [3, 4]],
+  "single_gate_errors": {
+    "default": 0.000096
+  },
+  "two_gate_errors": {
+    "cx": 0.002811,
+    "cz": 0.002811,
+    "swap": 0.008433
+  },
+  "edge_two_gate_errors": {
+    "0-1": 0.002777,
+    "1-2": 0.003793,
+    "2-3": 0.003894,
+    "3-4": 0.00078
+  },
+  "edge_error_stds": {
+    "0-1": 0.0012,
+    "1-2": 0.0018,
+    "2-3": 0.0019,
+    "3-4": 0.0005
+  },
+  "readout_errors": {
+    "0": 0.002831,
+    "1": 0.003177,
+    "2": 0.0028,
+    "3": 0.000164,
+    "4": 0.001081
+  },
+  "metadata": {
+    "source": "qiskit.providers.fake_provider.GenericBackendV2(num_qubits=5, seed=42)",
+    "captured_at": "2026-12-01",
+    "connectivity_class": "superconducting_planar",
+    "notes": "Extracted directly from installed Qiskit GenericBackendV2 with linear 5-qubit coupling map."
+  }
+}

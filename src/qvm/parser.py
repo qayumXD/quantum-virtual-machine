@@ -4,6 +4,9 @@
 Parser for converting a simple circuit description into the Intermediate Representation (IR).
 """
 
+import ast
+import math
+import re
 from typing import List, Dict, Any
 from qvm.ir import QuantumCircuit
 
@@ -46,10 +49,57 @@ class QASMParser:
 
 class OpenQASM2Parser:
     """
-    Minimal OpenQASM 2.0 parser for a common subset (h, x, y, z, rx, ry, rz, cx, swap, measure).
+    OpenQASM 2.0 parser supporting QVM's 22-gate vocabulary, angle arithmetic
+    (``pi/4``, ``-0.5``), barriers, classical registers, and ``if(reg==val)`` guards.
     """
 
-    SUPPORTED_GATES = {"h", "x", "y", "z", "rx", "ry", "rz", "cx", "swap", "id"}
+    SUPPORTED_GATES = {
+        "h", "x", "y", "z", "s", "sdg", "t", "tdg", "sx", "sxdg", "id",
+        "rx", "ry", "rz", "p", "u1", "cx", "cz", "swap", "ccx", "toffoli",
+        "cp", "rxx", "rzz",
+    }
+    _CONSTANTS = {"pi": math.pi, "tau": math.tau, "e": math.e}
+    _IF_RE = re.compile(r"^if\s*\(\s*([A-Za-z_]\w*)\s*==\s*(\d+)\s*\)\s+(.+)$", re.IGNORECASE)
+    _GATE_RE = re.compile(r"^([A-Za-z_]\w*)(?:\s*\(([^)]*)\))?\s+(.+)$")
+
+    @staticmethod
+    def _eval_angle(expr: str) -> float:
+        """Safely evaluate an angle expression like ``pi/4`` or ``-0.5 * pi``."""
+        tree = ast.parse(expr.strip(), mode="eval")
+
+        def _eval(node) -> float:
+            if isinstance(node, ast.Expression):
+                return _eval(node.body)
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+                return float(node.value)
+            if isinstance(node, ast.Name):
+                key = node.id.lower()
+                if key in OpenQASM2Parser._CONSTANTS:
+                    return OpenQASM2Parser._CONSTANTS[key]
+                raise ValueError(f"Unknown constant '{node.id}' in angle expression '{expr}'")
+            if isinstance(node, ast.UnaryOp):
+                val = _eval(node.operand)
+                if isinstance(node.op, ast.UAdd):
+                    return +val
+                if isinstance(node.op, ast.USub):
+                    return -val
+                raise ValueError(f"Unsupported unary op in angle expression '{expr}'")
+            if isinstance(node, ast.BinOp):
+                left, right = _eval(node.left), _eval(node.right)
+                if isinstance(node.op, ast.Add):
+                    return left + right
+                if isinstance(node.op, ast.Sub):
+                    return left - right
+                if isinstance(node.op, ast.Mult):
+                    return left * right
+                if isinstance(node.op, ast.Div):
+                    if right == 0.0:
+                        raise ValueError("Division by zero in angle expression")
+                    return left / right
+                raise ValueError(f"Unsupported operator in angle expression '{expr}'")
+            raise ValueError(f"Invalid angle expression: '{expr}'")
+
+        return _eval(tree)
 
     @staticmethod
     def parse_file(path: str) -> QuantumCircuit:
@@ -92,16 +142,35 @@ class OpenQASM2Parser:
                 cregs[name] = size
                 default_creg = name
                 continue
+
+            condition = None
+            m_if = OpenQASM2Parser._IF_RE.match(line)
+            if m_if:
+                reg_name, val_str, inner = m_if.group(1), m_if.group(2), m_if.group(3).strip()
+                condition = {"register": reg_name, "index": 0, "value": int(val_str)}
+                line = inner
+
+            if line.lower().startswith("barrier"):
+                rest = line[len("barrier"):].strip()
+                if not rest or "[" not in rest:
+                    b_qubits = list(range(num_qubits))
+                else:
+                    b_qubits = [OpenQASM2Parser._parse_qubit(tok) for tok in rest.replace(" ", "").split(",")]
+                qc.add_operation("barrier", b_qubits, condition=condition)
+                continue
+
             if line.lower().startswith("measure"):
                 triples = OpenQASM2Parser._parse_measure(line, num_qubits, cregs, default_creg)
                 for qubit_idx, reg_name, bit_idx in triples:
                     qc.add_operation("measure", [qubit_idx],
-                                     target_bit=(reg_name, bit_idx))
+                                     target_bit=(reg_name, bit_idx), condition=condition)
                 continue
             gate_name, qubits, params = OpenQASM2Parser._parse_gate(line)
+            if gate_name == "u1":
+                gate_name = "p"
             if gate_name not in OpenQASM2Parser.SUPPORTED_GATES:
                 raise ValueError(f"Unsupported gate: {gate_name}")
-            qc.add_operation(gate_name, qubits, params)
+            qc.add_operation(gate_name, qubits, params, condition=condition)
 
         if qc is None:
             raise ValueError("No qreg found in QASM")
@@ -162,17 +231,16 @@ class OpenQASM2Parser:
 
     @staticmethod
     def _parse_gate(line: str) -> tuple[str, List[int], List[float]]:
-        # gate with optional params: rz(1.57) q[0];
-        name_part, rest = line.split(None, 1)
-        name_part = name_part.strip()
-        params = []
-        if "(" in name_part:
-            name, param_str = name_part.split("(", 1)
-            param_val = float(param_str.rstrip(")"))
-            params = [param_val]
-            gate_name = name.lower()
-        else:
-            gate_name = name_part.lower()
+        # gate with optional params: rz(pi/4) q[0] or rz(-0.5) q[0]
+        m = OpenQASM2Parser._GATE_RE.match(line.strip())
+        if not m:
+            raise ValueError(f"Invalid gate statement: {line!r}")
+        gate_name = m.group(1).lower()
+        param_group = m.group(2)
+        rest = m.group(3)
+        params: List[float] = []
+        if param_group is not None and param_group.strip():
+            params = [OpenQASM2Parser._eval_angle(tok) for tok in param_group.split(",")]
 
         qubit_tokens = rest.replace(" ", "").split(",")
         qubits = [OpenQASM2Parser._parse_qubit(tok) for tok in qubit_tokens]

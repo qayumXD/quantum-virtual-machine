@@ -1,25 +1,29 @@
 // src/qvm/qasm3.lark
 // OpenQASM 3.0 Grammar Subset for QVM
 
-start: "OPENQASM" "3.0" ";" program
+start: "OPENQASM" ("3.0" | "3") ";" program
 
 program: statement*
 
 ?statement: declaration
-          | gate_call
-          | delay_call
-          | measurement
-          | assignment
+          | simple_stmt
           | if_statement
           | for_loop
           | while_loop
           | comment
+
+?simple_stmt: gate_call
+            | barrier_call
+            | delay_call
+            | measurement
+            | assignment
 
 declaration: "qubit" "[" INT "]" CNAME ";"  -> qubit_decl
            | "bit" "[" INT "]" CNAME ";"    -> bit_decl
            | "bit" CNAME ";"               -> bit_single_decl
 
 gate_call: CNAME ["(" arguments ")"] qubit_list ";"
+barrier_call: "barrier" [qubit_list] ";"
 arguments: expression ("," expression)*
 qubit_list: qubit ("," qubit)*
 qubit: CNAME "[" INT "]"
@@ -42,7 +46,8 @@ assignment: bit_index "=" boolean_expr ";"
 bit_index: CNAME "[" INT "]" -> bit_idx
          | CNAME             -> bit_name
 
-if_statement: "if" "(" condition ")" "{" program "}"
+if_statement: "if" "(" condition ")" "{" program "}"  -> if_block
+            | "if" "(" condition ")" simple_stmt       -> if_single
 
 for_loop: "for" CNAME "in" range "{" program "}"
 range: "[" INT ":" INT "]"
@@ -52,7 +57,19 @@ while_loop: "while" "(" condition ")" "{" program "}"
 condition: CNAME "[" INT "]" "==" INT -> cond_indexed
          | CNAME "==" INT           -> cond_simple
 
-?expression: NUMBER | CNAME
+?expression: sum_expr
+?sum_expr: prod_expr
+         | sum_expr "+" prod_expr  -> add_expr
+         | sum_expr "-" prod_expr  -> sub_expr
+?prod_expr: unary_expr
+          | prod_expr "*" unary_expr -> mul_expr
+          | prod_expr "/" unary_expr -> div_expr
+?unary_expr: "-" unary_expr -> neg_expr
+           | "+" unary_expr -> pos_expr
+           | atom_expr
+?atom_expr: NUMBER
+          | CNAME
+          | "(" sum_expr ")"
 
 comment: "//" /[^\n]+/
 

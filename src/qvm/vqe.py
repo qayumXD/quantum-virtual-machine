@@ -17,6 +17,7 @@ from qvm.parameter import Parameter
 from qvm.observable import Hamiltonian
 from qvm.simulator import Simulator
 from qvm.gradient import parameter_shift_gradient
+from qvm.mitigation import evaluate_expectation
 
 if TYPE_CHECKING:
     from qvm.ir import QuantumCircuit
@@ -65,6 +66,10 @@ class VQE:
         simulator: Optional[Simulator] = None,
         optimizer: str = "cobyla",
         noise_model: Optional["NoiseModel"] = None,
+        mitigation: Optional[str] = None,
+        zne_kwargs: Optional[dict] = None,
+        shots: int = 1024,
+        sim_method: str = "auto",
     ):
         """
         Args:
@@ -75,12 +80,22 @@ class VQE:
             optimizer: Scipy optimizer name: 'cobyla', 'nelder-mead', 'powell',
                        'l-bfgs-b', 'bfgs'. Default 'cobyla'.
             noise_model: Optional noise model for noisy VQE simulation.
+            mitigation: Optional mitigation mode: None, 'zne', 'rem', or 'rem+zne'.
+            zne_kwargs: Optional keyword arguments forwarded to ``apply_zne``.
+            shots: Shot count for Monte Carlo / ZNE estimation.
+            sim_method: Simulation method ('auto', 'density_matrix', 'monte_carlo').
         """
+        if mitigation not in (None, "zne", "rem", "rem+zne"):
+            raise ValueError(f"Unsupported mitigation mode '{mitigation}'")
         self.ansatz_fn = ansatz_fn
         self.hamiltonian = hamiltonian
         self.simulator = simulator or Simulator()
         self.optimizer = optimizer.lower()
         self.noise_model = noise_model
+        self.mitigation = mitigation
+        self.zne_kwargs = dict(zne_kwargs) if zne_kwargs else {}
+        self.shots = int(shots)
+        self.sim_method = sim_method
         self._eval_count = 0
 
     def _cost_function(self, param_values: np.ndarray,
@@ -89,7 +104,16 @@ class VQE:
         self._eval_count += 1
         bindings = {p: v for p, v in zip(parameters, param_values)}
         circuit = self.ansatz_fn(bindings)
-        energy = self.simulator.expectation_value(circuit, self.hamiltonian)
+        energy = evaluate_expectation(
+            circuit,
+            self.hamiltonian,
+            self.simulator,
+            self.noise_model,
+            mitigation=self.mitigation,
+            zne_kwargs=self.zne_kwargs,
+            shots=self.shots,
+            sim_method=self.sim_method,
+        )
         self._history.append(float(energy))
         return float(energy)
 

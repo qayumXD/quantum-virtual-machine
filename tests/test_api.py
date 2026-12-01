@@ -92,10 +92,11 @@ def test_root():
 
 def test_static_client_served():
     import os
-    if not os.path.exists("web/out"):
-        pytest.skip("Static web client build (web/out) not present locally")
+    if not (os.path.exists("web/index.html") or os.path.exists("web/out")):
+        pytest.skip("Static web client not present locally")
     resp = client.get("/web/index.html")
     assert resp.status_code == 200
+    assert "QVM" in resp.text
 
 
 def test_run_with_expectation_pauli():
@@ -172,3 +173,142 @@ def test_run_invalid_engine_raises_422():
     }
     resp = client.post("/run", json=payload)
     assert resp.status_code == 422
+
+
+def test_run_density_matrix_with_risk_fsabre_and_zne():
+    payload = {
+        "source_type": "json",
+        "nqubits": 2,
+        "circuit": [
+            {"name": "h", "qubits": [0]},
+            {"name": "cx", "qubits": [0, 1]},
+        ],
+        "engine": "density_matrix",
+        "transpile": True,
+        "routing": "risk_fsabre",
+        "device_backend": "fake_5q_bowtie",
+        "expectation_pauli": {"ZZ": 1.0, "XX": 1.0},
+        "enable_zne": True,
+        "zne_extrapolation": "exponential",
+        "mitigate_readout": True,
+        "shots": 1000,
+    }
+    resp = client.post("/run", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["expectation_value"] is not None
+    assert data["mitigated_expectation"] is not None
+    assert abs(data["mitigated_expectation"] - 2.0) < abs(data["expectation_value"] - 2.0)
+    assert data["esp_estimate"] is not None
+    assert data["zne_details"] is not None
+    assert data["help_vs_harm"] is not None
+
+
+def test_preflight_endpoint():
+    payload = {
+        "source_type": "json",
+        "nqubits": 3,
+        "circuit": [
+            {"name": "h", "qubits": [0]},
+            {"name": "cx", "qubits": [0, 1]},
+            {"name": "cx", "qubits": [1, 2]},
+        ],
+        "total_shots": 1500,
+        "risk_kappa": 2.0,
+        "staleness_hours": 1.0,
+        "drift_draws": 10,
+        "degraded_edge": [0, 1],
+        "degraded_error": 0.14,
+        "expectation_pauli": {"ZZZ": 1.0},
+    }
+    resp = client.post("/preflight", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["topologies"]) == 4
+    assert data["recommended_topology"]
+    assert "help_vs_harm" in data
+    assert "cost_analysis" in data
+    assert len(data["cost_analysis"]["vendors"]) >= 5
+
+
+def test_bell_state_pre_measurement_probs_and_mps_no_nan():
+    bell_qasm = """OPENQASM 3.0;
+    qubit[2] q;
+    bit[2] c;
+    h q[0];
+    cx q[0], q[1];
+    c[0] = measure q[0];
+    c[1] = measure q[1];
+    """
+    # AUD-01: analytical probs are 50/50 even with terminal measurements
+    r_sv = client.post("/run", json={"source_type": "qasm", "qasm": bell_qasm, "shots": 200, "seed": 42, "include_plots": False})
+    assert r_sv.status_code == 200
+    d_sv = r_sv.json()
+    assert pytest.approx(d_sv["probabilities"][0], rel=1e-5) == 0.5
+    assert pytest.approx(d_sv["probabilities"][3], rel=1e-5) == 0.5
+    assert d_sv["counts"] is not None
+    assert d_sv["execution_time_ms"] > 0
+
+    # NEW-01: MPS Bell State runs cleanly without NaN HTTP 500
+    r_mps = client.post("/run", json={"source_type": "qasm", "qasm": bell_qasm, "engine": "mps", "shots": 200, "seed": 42, "include_plots": False})
+    assert r_mps.status_code == 200
+    d_mps = r_mps.json()
+    assert pytest.approx(d_mps["probabilities"][0], rel=1e-5) == 0.5
+    assert pytest.approx(d_mps["probabilities"][3], rel=1e-5) == 0.5
+    assert set(d_mps["counts"].keys()).issubset({"00", "11"})
+
+
+def test_mps_noise_rejected_and_api4_bounds_and_safe_docs():
+    # NEW-04: MPS rejects noisy simulation instead of silently ignoring noise
+    r_noisy_mps = client.post(
+        "/run",
+        json={
+            "source_type": "json",
+            "nqubits": 2,
+            "circuit": [{"name": "h", "qubits": [0]}, {"name": "cx", "qubits": [0, 1]}],
+            "engine": "mps",
+            "device_backend": "fake_5q",
+        },
+    )
+    assert r_noisy_mps.status_code == 400
+
+    # AUD-05: OWASP API4 bounds reject negative shots
+    r_neg = client.post(
+        "/run",
+        json={"source_type": "json", "nqubits": 1, "circuit": [{"name": "h", "qubits": [0]}], "shots": -5},
+    )
+    assert r_neg.status_code == 422
+
+    # NEW-03: /api/docs works on valid slug and rejects path traversal
+    assert client.get("/api/pricing").status_code == 200
+    assert len(client.get("/api/devices").json()["devices"]) >= 6
+    assert len(client.get("/api/docs").json()["docs"]) >= 1
+    assert client.get("/api/docs/000_QVM_Home").status_code == 200
+    assert client.get("/api/docs/..%2F..%2FREADME").status_code in (400, 404)
+
+
+def test_preflight_dynamic_dm_honesty_and_large_circuit():
+    teleport = """OPENQASM 3.0;
+    qubit[3] q;
+    bit[2] c;
+    h q[0];
+    h q[1];
+    cx q[1], q[2];
+    cx q[0], q[1];
+    h q[0];
+    c[0] = measure q[0];
+    c[1] = measure q[1];
+    if (c[1] == 1) { x q[2]; }
+    if (c[0] == 1) { z q[2]; }
+    """
+    r_tel = client.post("/preflight", json={"source_type": "qasm", "qasm": teleport, "drift_draws": 6})
+    assert r_tel.status_code == 200
+    topos = r_tel.json()["topologies"]
+    assert all(t["dm_verified"] is False and t["dm_fidelity_risk_fsabre"] is None for t in topos)
+
+    # NEW-05(b): >7Q circuit succeeds using scalable analytical topology
+    ops_8q = [{"name": "h", "qubits": [0]}] + [{"name": "cx", "qubits": [i, i + 1]} for i in range(7)]
+    r_8q = client.post("/preflight", json={"source_type": "json", "nqubits": 8, "circuit": ops_8q, "drift_draws": 6})
+    assert r_8q.status_code == 200
+    assert len(r_8q.json()["topologies"]) >= 1
+    assert r_8q.json()["topologies"][0]["dm_verified"] is False

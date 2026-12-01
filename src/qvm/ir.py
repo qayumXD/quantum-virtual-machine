@@ -24,14 +24,17 @@ from qvm import synthesis
 try:
     import qiskit
     from qiskit import QuantumCircuit as QiskitCircuit
-    try:
-        from qiskit_aer import AerSimulator
-    except ImportError:
-        from qiskit.providers.aer import AerSimulator
 except ImportError:  # pragma: no cover
     qiskit = None
     QiskitCircuit = None
-    AerSimulator = None
+
+try:
+    from qiskit_aer import AerSimulator
+except ImportError:  # pragma: no cover
+    try:
+        from qiskit.providers.aer import AerSimulator
+    except ImportError:  # pragma: no cover
+        AerSimulator = None
 
 try:
     import cirq
@@ -665,16 +668,26 @@ class QuantumCircuit:
         return circuit
 
     def run_qiskit_simulator(self, shots: int = 1024) -> dict:
-        """Execute the circuit on Qiskit's Aer simulator and return measurement counts.
+        """Execute the circuit on Qiskit's Aer simulator (or BasicSimulator fallback)
+        and return measurement counts.
         """
-        if AerSimulator is None:
+        if qiskit is None:
             raise MissingBackendError(
-                "qiskit-aer is not installed. Install it with: "
+                "Qiskit is not installed. Install it with: "
                 "pip install 'quantum-virtual-machine[qiskit]'"
             )
         qc = self.to_qiskit()
-        sim = AerSimulator()
-        result = sim.run(qc, shots=shots).result()
+        if AerSimulator is not None:
+            sim = AerSimulator()
+            result = sim.run(qc, shots=shots).result()
+            return result.get_counts()
+
+        from qiskit import transpile
+        from qiskit.providers.basic_provider import BasicSimulator
+
+        sim = BasicSimulator()
+        tqc = transpile(qc, backend=sim, optimization_level=0)
+        result = sim.run(tqc, shots=shots).result()
         return result.get_counts()
 
     # ---------------------------------------------------------------------

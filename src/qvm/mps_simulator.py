@@ -35,6 +35,11 @@ class MPSSimulator:
         rng = np.random.default_rng(seed)
         
         for op in circuit.operations:
+            if op.get("condition"):
+                cond = op["condition"]
+                if classical_memory[cond["register"]][cond["index"]] != cond["value"]:
+                    continue
+
             name = op["name"]
             qubits = op["qubits"]
             params = op["params"]
@@ -73,28 +78,48 @@ class MPSSimulator:
         
         return self.tensors, classical_memory
 
+    def _canonicalize_to(self, center: int) -> None:
+        """Bring MPS into mixed-canonical form with orthogonality center at ``center``."""
+        n = len(self.tensors)
+        for i in range(center):
+            t = self.tensors[i]
+            l_dim, p_dim, _ = t.shape
+            q_mat, r_mat = np.linalg.qr(t.reshape(l_dim * p_dim, -1), mode="reduced")
+            new_r = q_mat.shape[1]
+            self.tensors[i] = q_mat.reshape(l_dim, p_dim, new_r)
+            self.tensors[i + 1] = np.einsum("ab,bpc->apc", r_mat, self.tensors[i + 1])
+
+        for i in range(n - 1, center, -1):
+            t = self.tensors[i]
+            _, p_dim, r_dim = t.shape
+            mat = t.reshape(-1, p_dim * r_dim)
+            q_mat, r_mat = np.linalg.qr(mat.T, mode="reduced")
+            new_l = q_mat.shape[1]
+            self.tensors[i] = q_mat.T.reshape(new_l, p_dim, r_dim)
+            self.tensors[i - 1] = np.einsum("lpa,ab->lpb", self.tensors[i - 1], r_mat.T)
+
     def _measure_qubit(self, q, rng) -> int:
-        """Projective measurement on an MPS tensor."""
-        # Compute probability of |0>
-        # Trace out all other tensors (in our simple 1D chain, just contract local tensor)
-        # Prob(0) = <psi | P0 | psi>
-        # Since our tensors are normalized during SVD, we just check local norm
-        t = self.tensors[q]
-        # Contract over bond indices: sum_{L,R} |A(L, 0, R)|^2
-        prob_0 = np.sum(np.abs(t[:, 0, :])**2)
-        
+        """Exact projective measurement on an MPS tensor via mixed-canonical form."""
+        self._canonicalize_to(q)
+        t = self.tensors[q].copy()
+        w0 = float(np.sum(np.abs(t[:, 0, :]) ** 2))
+        w1 = float(np.sum(np.abs(t[:, 1, :]) ** 2))
+        total = w0 + w1
+        prob_0 = (w0 / total) if total > 0 else 1.0
+
         outcome = 0 if rng.random() < prob_0 else 1
-        
-        # Collapse: project and re-normalize
+
         if outcome == 0:
-            t[:, 1, :] = 0
+            t[:, 1, :] = 0.0
         else:
-            t[:, 0, :] = 0
-        
-        norm = np.linalg.norm(t)
+            t[:, 0, :] = 0.0
+
+        norm = float(np.linalg.norm(t))
         if norm > 0:
             self.tensors[q] = t / norm
-            
+        else:
+            self.tensors[q] = t
+
         return outcome
 
     def _get_gate_matrix(self, name, params):
@@ -238,26 +263,56 @@ class MPSSimulator:
         self._apply_single_qubit(b, self._get_gate_matrix("rz", [lam / 2]))
         self._apply_rzz(a, b, -lam / 2)
 
+    def _sample_right_canonical_once(self, right_canon_tensors: list, rng) -> list[int]:
+        """Exact O(N * chi^2) autoregressive sample from a right-canonical MPS (center at 0)."""
+        v = np.array([1.0], dtype=complex)
+        bits: list[int] = []
+        for t in right_canon_tensors:
+            v0 = v @ t[:, 0, :]
+            v1 = v @ t[:, 1, :]
+            w0 = float(np.real(np.vdot(v0, v0)))
+            w1 = float(np.real(np.vdot(v1, v1)))
+            tot = w0 + w1
+            p0 = (w0 / tot) if tot > 0 else 1.0
+            if rng.random() < p0:
+                bits.append(0)
+                norm = np.sqrt(w0)
+                v = v0 / norm if norm > 0 else v0
+            else:
+                bits.append(1)
+                norm = np.sqrt(w1)
+                v = v1 / norm if norm > 0 else v1
+        return bits
+
     def sample(self, circuit: QuantumCircuit, shots: int = 1024,
                seed: int = None) -> dict:
-        """Run the circuit multiple times and collect measurement statistics.
-
-        Each shot re-runs the full simulation for correct probabilistic behavior.
-        """
+        """Sample measurement bitstrings in O(N * chi^2) per shot without building a 2^N vector."""
         if shots <= 0:
             raise ValueError("shots must be a positive integer")
 
+        from qvm.simulator import Simulator
+
         rng = np.random.default_rng(seed)
         counts: dict[str, int] = {}
+        n = circuit.num_qubits
+
+        if not Simulator._is_dynamic(circuit):
+            clean = Simulator._strip_terminal_measures(circuit)
+            self.simulate(clean, seed=seed)
+            self._canonicalize_to(0)
+            base_tensors = [t.copy() for t in self.tensors]
+            for _ in range(shots):
+                bits = self._sample_right_canonical_once(base_tensors, rng)
+                bitstring = "".join(str(bits[q]) for q in reversed(range(n)))
+                counts[bitstring] = counts.get(bitstring, 0) + 1
+            return counts
 
         for _ in range(shots):
             run_seed = int(rng.integers(0, 2**31 - 1))
-            tensors, mem = self.simulate(circuit, seed=run_seed)
-            sv = self.get_statevector()
-            probs = np.abs(sv) ** 2
-            probs = probs / probs.sum()  # Renormalize
-            outcome = rng.choice(len(probs), p=probs)
-            bitstring = format(outcome, f"0{circuit.num_qubits}b")
+            self.simulate(circuit, seed=run_seed)
+            self._canonicalize_to(0)
+            bits = self._sample_right_canonical_once(self.tensors, rng)
+            bitstring = "".join(str(bits[q]) for q in reversed(range(n)))
             counts[bitstring] = counts.get(bitstring, 0) + 1
 
         return counts
