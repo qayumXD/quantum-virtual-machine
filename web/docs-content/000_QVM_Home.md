@@ -16,16 +16,16 @@ Select a node to dive into the technical specifications and mathematical definit
 
 ```mermaid
 graph TD
-    Home[[000_QVM_Home]] --> SysArch[[100_System_Architecture]]
-    Home --> Parser[[200_OpenQASM3_Parsing_and_AST]]
-    Home --> IR[[300_Intermediate_Representation]]
-    Home --> Transpiler[[400_Transpilation_and_Routing]]
-    Home --> Decomposer[[450_Gate_Decomposition]]
-    Home --> Statevector[[500_Exact_Statevector_Simulation]]
-    Home --> MPS[[550_Matrix_Product_State_Simulation]]
-    Home --> Noise[[600_Noise_and_Hardware_Profiles]]
-    Home --> VQA[[700_Variational_Quantum_Algorithms]]
-    Home --> WebAPI[[800_Web_API_and_Dashboard]]
+    Home["QVM Home (v0.5.1)"] --> SysArch["System Architecture"]
+    Home --> Parser["OpenQASM 3 Parsing & AST"]
+    Home --> IR["Intermediate Representation"]
+    Home --> Transpiler["Transpilation & Risk-FSABRE Routing"]
+    Home --> Decomposer["Gate Decomposition"]
+    Home --> Statevector["Exact Statevector & Density Matrix"]
+    Home --> MPS["Matrix Product State (MPS)"]
+    Home --> Noise["Noise, Drift, ZNE & Pre-Flight Cost"]
+    Home --> VQA["Variational Quantum Algorithms"]
+    Home --> WebAPI["FastAPI & Zero-Build Workbench"]
 ```
 
 ### 🏢 1. System Design & Intermediate Representation

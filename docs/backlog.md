@@ -1,43 +1,44 @@
 # QVM Technical Backlog
 
-Audit findings below `Critical` (or pre-existing items scoped outside the active task) are tracked here instead of triggering infinite review loops, per the Definition of Done in [AGENTS.md](../AGENTS.md). Every item names its governing standard/principle, severity, location, plain-English explanation, and proposed fix.
+Audit findings below `Critical` (or deployment-scoped items outside localhost offline runs) are tracked here instead of triggering infinite review loops, per the Definition of Done in [AGENTS.md](../AGENTS.md).
 
 | ID | Severity | Standard / Principle | Location | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `BL-001` | High (Pre-existing) | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py#L125-L131) | Open |
-| `BL-002` | High (Pre-existing, public deploy blocker) | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py#L176-L184), [api/app.py](../api/app.py#L443) | Open |
+| `BL-001` | High | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py#L145-L163) | **Resolved** (`ALLOWED_ORIGINS` env var; `allow_credentials=False` on wildcard) |
+| `BL-002` | High (Public deploy blocker) | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py#L252-L297), [api/app.py](../api/app.py#L510) | Open (Local browser `localStorage` is now default; gate Supabase writes behind auth + RLS before public hosting) |
 | `BL-003` | Medium | Clean Code & Automated Quality Gates | [pyproject.toml](../pyproject.toml#L31-L44), [.github/workflows/ci.yml](../.github/workflows/ci.yml#L28-L31) | Open |
-| `BL-004` | Medium | Reproducible Builds & Release Verification | [web/package.json](../web/package.json), [docs/presentation/generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py) | Open |
+| `BL-004` | Medium | Reproducible Builds & Artifact Refresh | [docs/presentation/generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py), `docs/fyp_latex/Figures/` | Partially Resolved (`web/` is now zero-build & `test_static_client_served` passes; `.pptx` binary export & FYP LaTeX screenshot replacement remain once `python-pptx` is installed) |
 | `BL-005` | Low | Workspace Customization Hygiene (Antigravity) | [.gitignore](../.gitignore#L108) | Open |
+| `BL-006` | Medium | Empirical Runtime Pricing Calibration | [src/qvm/pricing_catalog.json](../src/qvm/pricing_catalog.json), [src/qvm/cost.py](../src/qvm/cost.py) | Open (Calibrate IBM Quantum & Azure Rigetti active-second range bounds empirically against live `job.metrics()["usage"]["quantum_seconds"]` logs) |
 
 ---
 
-### `BL-001` — Restrict Wildcard CORS with Credentials
-- **Severity:** High (Pre-existing; safe only for localhost-only dev until fixed)
-- **Standard / Principle:** OWASP Top 10 A05:2021 Security Misconfiguration & WHATWG Fetch Spec
-- **Plain-English Explanation:** `CORSMiddleware` currently sets `allow_origins=["*"]` alongside `allow_credentials=True`. Allowing any external site to issue credentialed cross-origin requests expands CSRF/data-exposure risk if cookies or auth headers are added later.
-- **Proposed Fix:** Read `ALLOWED_ORIGINS` from environment config (Twelve-Factor), default to `http://localhost:3000,http://127.0.0.1:3000`, and keep `allow_credentials=False` unless explicit origins are configured.
-
 ### `BL-002` — Add Endpoint Authentication & Supabase RLS Before Multi-User Hosting
-- **Severity:** High (Pre-existing; blocks public multi-tenant deployment)
+- **Severity:** High (Blocks public multi-tenant hosting; localhost student mode defaults to browser `localStorage`)
 - **Standard / Principle:** OWASP Top 10 A01:2021 Broken Access Control & PostgreSQL Row-Level Security (RLS)
-- **Plain-English Explanation:** `POST /circuits` and persistence writes to `simulation_runs` insert into Supabase using server credentials with no user authentication, ownership check, or per-user tenant isolation. Anyone reaching a hosted API can write arbitrary records or read shared history (`GET /circuits`, `GET /history`).
-- **Proposed Fix:** Gate persistence routes behind verified user tokens/JWTs, attach `user_id` ownership, and enable Supabase RLS policies on `circuit_library` and `simulation_runs`.
+- **Plain-English Explanation:** When `SUPABASE_URL`/`SUPABASE_KEY` are configured on a hosted deployment, `/circuits` and `/history` do not yet require user JWT auth or per-user tenant isolation.
+- **Proposed Fix:** Gate Supabase persistence routes behind verified user tokens, attach `user_id` ownership, and enable Supabase RLS policies on `circuit_library` and `simulation_runs`.
 
 ### `BL-003` — Configure Python Linting (`ruff`) and Type-Checking (`mypy`)
 - **Severity:** Medium
 - **Standard / Principle:** Static Analysis & CI Shift-Left Quality Gates
-- **Plain-English Explanation:** `pyproject.toml` and `.github/workflows/ci.yml` run `pytest` and `benchmarks.run_audit`, but do not yet declare or run a Python linter or static type-checker, so `AGENTS.md` DoD cannot enforce Python lint/type checks cleanly.
-- **Proposed Fix:** Add `ruff` and `mypy` to `[project.optional-dependencies].dev` in [pyproject.toml](../pyproject.toml) and add non-blocking/gated CI steps in [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+- **Plain-English Explanation:** `pyproject.toml` and `.github/workflows/ci.yml` run `pytest` and `benchmarks.run_audit`, but do not yet declare or execute `ruff` or `mypy`.
+- **Proposed Fix:** Add `ruff` and `mypy` to `[project.optional-dependencies].dev` in [pyproject.toml](../pyproject.toml) and add CI steps in [.github/workflows/ci.yml](../.github/workflows/ci.yml).
 
-### `BL-004` — Run Local `web/` Production Build & Regenerate `.pptx` Decks
+### `BL-004` — Regenerate `.pptx` Binary Decks & Refresh FYP LaTeX Figures
 - **Severity:** Medium
-- **Standard / Principle:** Reproducible Build Verification
-- **Plain-English Explanation:** Offline network restrictions prevented installing `web/node_modules` (`npm ci && npm run build`) and `python-pptx` locally. Consequently `tests/test_api.py:96` (`test_static_client_served`) skipped and the `.pptx` binaries in `docs/presentation/` remain at the older pre-ablation versions.
-- **Proposed Fix:** Run `cd web && npm ci && npm run build` (which populates `web/out` so `test_api.py:96` executes) and run `generate_pptx_t1.py` / `generate_pptx_t2.py` with `python-pptx` installed.
+- **Standard / Principle:** Reproducible Build & Scientific Integrity (`AGENTS.md` §3)
+- **Plain-English Explanation:** Offline environment lacks `python-pptx`, so the Oct 15 `.pptx` binaries in `docs/presentation/` still need re-exporting from the updated scripts; synthetic thesis mockups (`ui_telemetry_history.png`, `ui_error_validation.png`) should be swapped for the live redesigned UI screenshots.
+- **Proposed Fix:** Run `python3 docs/presentation/generate_pptx_t1.py` and `generate_pptx_t2.py` with `python-pptx` installed, and copy verified redesigned UI screenshots into `docs/fyp_latex/Figures/`.
 
 ### `BL-005` — Clean Up Gitignored `.agents/` Legacy Logs
 - **Severity:** Low
 - **Standard / Principle:** Antigravity Workspace Customization Conventions
-- **Plain-English Explanation:** Antigravity reserves `.agents/` for project-scoped `rules/` and `skills/`, whereas `.agents/` currently contains untracked/gitignored Aug 23 multi-agent execution logs (`.gitignore` line 108).
-- **Proposed Fix:** Delete or archive the old Aug 23 `.agents/` run folders if no longer needed, and narrow `.gitignore` if we later decide to track shared `.agents/rules/` or `.agents/skills/` files.
+- **Plain-English Explanation:** Antigravity reserves `.agents/` for project-scoped `rules/` and `skills/`, whereas `.agents/` currently contains untracked/gitignored Aug 23 scratch run logs.
+- **Proposed Fix:** Archive or remove old Aug 23 `.agents/` run folders and narrow `.gitignore` before tracking shared `.agents/rules/` or `.agents/skills/` files.
+
+### `BL-006` — Empirical Calibration of Runtime-Billed QPU Estimates
+- **Severity:** Medium
+- **Standard / Principle:** Scientific & Cost Measurement Integrity (`AGENTS.md` §3)
+- **Plain-English Explanation:** AWS Braket, Azure Quantinuum HQC, and Azure IonQ AQT formulas in `src/qvm/cost.py` are deterministic, whereas IBM Quantum (`$1.60/s`) and Azure Rigetti (`$2.00/s`) bill active QPU execution seconds including `rep_delay` and PUB overhead, currently modeled as `[low, high]` ranges.
+- **Proposed Fix:** Collect 3–5 real IBM Quantum Runtime `job.metrics()["usage"]["quantum_seconds"]` logs across depth/shot sweeps to tighten runtime confidence bounds.

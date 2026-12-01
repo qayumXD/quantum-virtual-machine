@@ -1,22 +1,23 @@
-# QVM Web Dashboard UI Checklist
+# QVM Web Workbench UI Checklist
 
-Verification checklist for changes under [web/](../web/) (replaces generic landing-page checklists for QVM's Next.js + FastAPI scientific dashboard).
+Verification checklist for changes under [web/](../web/) (QVM's zero-build ES2022 + Design-Token CSS scientific workbench served directly by FastAPI at `/web/index.html`).
 
-1. **Next.js 16 & Build Health**
-   - Comply with [web/AGENTS.md](../web/AGENTS.md): consult `node_modules/next/dist/docs/` before relying on training-data Next.js conventions.
-   - Run `cd web && npm run lint && npm run build` with zero ESLint or TypeScript errors (report clearly if dependencies are unavailable offline).
+1. **Zero-Build Module & Static Serving Health**
+   - Every JS module passes syntax validation (`node --check web/js/*.js`) with zero console or 404 asset errors when served from `http://127.0.0.1:8000/web/`.
+   - `tests/test_api.py::test_static_client_served` passes (never skipped).
 
-2. **Async API & Scientific State Integrity**
-   - Requests to `/run` and `/preflight` in [web/src/app/page.tsx](../web/src/app/page.tsx) show clear loading states (`isRunning`, `isPreflighting`) and surface actionable error logs when the backend is unreachable or returns HTTP 4xx/5xx.
-   - Numeric readouts (statevector probabilities, ESP, raw vs. ZNE mitigated expectations, Help-vs-Harm RMSE, drift tail fidelity) format cleanly and never render `NaN`, `undefined`, or silent failures.
+2. **Scientific & Async API State Integrity**
+   - Default Bell State renders exact `50.0% |00⟩ / 50.0% |11⟩` pre-measurement analytical probabilities and cleanly toggles to sampled `counts` when `shots > 0`.
+   - `/run` and `/preflight` requests show clear loading states, surface structured `{line, col}` syntax diagnostics inline in the editor, render honest `DM Verified` vs. `ESP Analytical` badges, and never display `NaN`, `undefined`, or silent ZNE/noise no-ops.
+   - Cloud QPU cost cards strictly separate `Exact Formula` vs. `Est. Runtime` and `Planar Supercond.` vs. `All-to-All Ion` topologies.
 
 3. **Accessibility (WCAG 2.2 AA)**
-   - Color contrast meets >= 4.5:1 for normal text and >= 3:1 for large text and interactive UI components (WCAG 2.2 1.4.3, 1.4.11).
-   - Every form control (routing selector, `Risk κ` / `Staleness Δt` sliders, fault-injection fields, ZNE controls, action buttons) has a programmatic label and visible keyboard focus ring (WCAG 2.2 2.4.7).
+   - Color contrast meets >= 4.5:1 for text and >= 3.0:1 for borders/controls (WCAG 2.2 1.4.3, 1.4.11) in both Dark Instrument and Swiss Lab Light themes.
+   - Every form control has an explicit `<label for>` + matching `id`, visible `:focus-visible` outlines (WCAG 2.2 2.4.7), and `aria-live="polite"` announcements (WCAG 2.2 4.1.3). Single `<header>` / `<main>` / `<footer>` landmarks only.
 
-4. **Responsive Layout**
-   - Circuit editor, simulator configuration, and inspector panels (Probabilities, Pre-Flight Advisor, Mitigation) remain readable without horizontal overflow or clipped text on desktop (`>=1280px`) and tablet/narrow (`~768px`) viewports.
+4. **Responsive Reflow (WCAG 2.2 1.4.10)**
+   - Zero overlapping elements, zero horizontal clipping of Pre-Flight verdicts or dropdowns across `1440×900`, SRS minimum `1024×768`, and tablet `768×1024` viewports.
 
-5. **Frontend Security & Config Hygiene**
-   - Backend origin reads from `NEXT_PUBLIC_API_URL` (documented in [web/.env.example](../web/.env.example)) with safe localhost fallback.
-   - Zero hardcoded credentials/tokens and no raw HTML injection (`dangerouslySetInnerHTML`) from circuit descriptions or server error responses.
+5. **Security & Offline Resilience**
+   - All dynamic text and Markdown docs are strictly HTML-escaped (zero unsanitized XSS); docs load through allowlisted `GET /api/docs/{slug}` (CWE-22 safe).
+   - Works 100% offline with zero external CDN dependencies and defaults run history to local browser storage (`localStorage`).

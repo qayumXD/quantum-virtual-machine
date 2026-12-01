@@ -62,6 +62,20 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Related Terms:** OLS Variance Amplification, Readout Error Mitigation (REM)
 - **Reference:** [Giurgica-Tiron et al., *Digital Zero Noise Extrapolation for Quantum Error Mitigation* (IEEE QCE 2020)](https://arxiv.org/abs/2005.10921)
 
+### 9. MPS Mixed-Canonical Form & Autoregressive Sampling
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Factorizing an MPS chain via QR sweeps so all tensors left of site $q$ are left-isometric and all tensors right of site $q$ are right-isometric, making local measurement norms exact and enabling $O(N \chi^2)$ per-shot sampling without building a $2^N$ statevector.
+- **Where in QVM:** `src/qvm/mps_simulator.py` (`_canonicalize_to`, `_measure_qubit`, `_sample_right_canonical_once`)
+- **Related Terms:** Matrix Product State (MPS), Statevector Simulation
+- **Reference:** [Schollwöck, *The density-matrix renormalization group in the age of matrix product states* (Annals of Physics 2011)](https://arxiv.org/abs/1008.3477)
+
+### 10. Cloud QPU Billing Models (Task+Shot, HQC, AQT, Runtime Seconds)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Distinct vendor pricing units for cloud quantum hardware: AWS Braket bills per-task + per-shot (with Program Sets batching), Azure Quantinuum bills Hardware Quantum Credits (`HQC`) weighted by 1Q/2Q/SPAM ops, Azure IonQ bills gate-shots (`AQT`) with floors, and IBM Quantum bills active QPU execution seconds.
+- **Where in QVM:** `src/qvm/cost.py`, `src/qvm/pricing_catalog.json`
+- **Related Terms:** OLS Variance Amplification & ESP, Qubit Routing (`SABRE` & `Risk-FSABRE`)
+- **Reference:** [AWS Braket Pricing](https://aws.amazon.com/braket/pricing/)
+
 ---
 
 ## Software Engineering / Security
@@ -118,6 +132,27 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 ### 16. Twelve-Factor Configuration
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Storing environment-specific settings and credentials (API URLs, Supabase keys, allowed CORS origins) strictly in environment variables or untracked `.env` files rather than hardcoding them in source control.
-- **Where in QVM:** `api/app.py` (`os.environ`), `.gitignore`, `web/.env.example`
+- **Where in QVM:** `api/app.py` (`os.environ`), `.gitignore`
 - **Related Terms:** Cross-Origin Resource Sharing (CORS), Row-Level Security (RLS)
 - **Reference:** [The Twelve-Factor App — III. Config](https://12factor.net/config)
+
+### 17. Path Traversal (`CWE-22`) & Allowlist Resolution
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** A vulnerability where user-controlled URL segments (`../`) escape an intended directory when joined to a filesystem path; prevented by strict regex slug allowlisting plus verifying `Path.resolve().is_relative_to(base_dir)`.
+- **Where in QVM:** `api/app.py` (`get_doc`, `_DOC_SLUG_RE`)
+- **Related Terms:** Schema Input Validation (Pydantic)
+- **Reference:** [OWASP Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal)
+
+### 18. Zero-Build ES Modules (ESM) & CSS Custom Property Design Tokens
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Shipping modular browser-native JavaScript (`<script type="module">`) and semantic CSS variables (`--bg-surface`, `--accent`) with zero npm bundler or build pipeline, enabling instant offline execution and accessible Light/Dark theme switching.
+- **Where in QVM:** `web/index.html`, `web/styles/tokens.css`, `web/js/*.js`
+- **Related Terms:** ARIA Live Regions & Reflow (WCAG 2.2)
+- **Reference:** [MDN Web Docs — JavaScript Modules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules)
+
+### 19. ARIA Live Regions, Programmatic Labeling & Reflow (WCAG 2.2)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Web accessibility standards ensuring assistive technologies announce async results (`aria-live="polite"`), pair every input with `<label for>`, preserve visible `:focus-visible` outlines, and reflow cleanly across desktop and tablet viewports without clipping.
+- **Where in QVM:** `web/index.html`, `web/styles/layout.css`, `docs/ui-checklist.md`
+- **Related Terms:** Zero-Build ES Modules & CSS Design Tokens
+- **Reference:** [W3C WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/)

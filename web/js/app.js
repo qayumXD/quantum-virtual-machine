@@ -1,0 +1,717 @@
+// web/js/app.js — QVM 3-Mode Workbench Controller
+
+import { API_BASE, api, escapeHtml } from "./api.js";
+import { PRESETS, detectSourcePayload, estimateQubitAndGateCounts } from "./presets.js";
+import { computeCircuitMetrics, renderCircuitSvg } from "./circuit-svg.js";
+import { renderTopologySvg } from "./topology-svg.js";
+import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
+import { formatUsd, renderCostTable, renderHelpVsHarmPanel, renderTopologyTable } from "./cost-panel.js";
+import {
+  appendLocalHistory,
+  clearLocalHistory,
+  renderHistoryView,
+  renderSafeMarkdown,
+} from "./docs-history.js";
+
+const THEME_KEY = "qvm_theme_v1";
+const SESSION_SAVED_KEY = "qvm_session_saved_usd_v1";
+
+const state = {
+  mode: "studio",
+  distTab: "probs",
+  circTab: "physical",
+  docTab: "guides",
+  exportTab: "qasm2",
+  devices: [],
+  docs: [],
+  activeDocSlug: null,
+  lastRun: null,
+  lastPreflight: null,
+  errorLine: null,
+  logs: [],
+  sessionSavedUsd: Number(sessionStorage.getItem(SESSION_SAVED_KEY) || "0") || 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function announce(text) {
+  const el = $("aria-announcer");
+  if (el) el.textContent = text;
+}
+
+function addLog(msg, type = "info") {
+  const time = new Date().toLocaleTimeString();
+  state.logs.push({ time, msg, type });
+  $("console-count").textContent = String(state.logs.length);
+  $("console-last-msg").textContent = `[${time}] ${msg}`;
+  const list = $("console-log-list");
+  const row = document.createElement("div");
+  row.className = "log-row";
+  row.innerHTML = `<span class="log-time">[${escapeHtml(time)}]</span><span class="log-${type}">${escapeHtml(msg)}</span>`;
+  list.appendChild(row);
+  list.scrollTop = list.scrollHeight;
+}
+
+function updateSessionSavings(deltaUsd) {
+  if (Number.isFinite(deltaUsd) && deltaUsd > 0) {
+    state.sessionSavedUsd += deltaUsd;
+    sessionStorage.setItem(SESSION_SAVED_KEY, state.sessionSavedUsd.toFixed(4));
+  }
+  $("session-saved-amount").textContent = formatUsd(state.sessionSavedUsd);
+}
+
+function updateEditorGutter() {
+  const text = $("circuit-editor").value;
+  const lineCount = Math.max(1, text.split("\n").length);
+  let html = "";
+  for (let i = 1; i <= lineCount; i++) {
+    const errCls = state.errorLine === i ? " is-error" : "";
+    html += `<span class="gutter-line${errCls}">${i}</span>`;
+  }
+  $("editor-gutter").innerHTML = html;
+
+  const stats = estimateQubitAndGateCounts(text);
+  $("source-format-badge").textContent = stats.format;
+  $("editor-stats").textContent = `${stats.qubits} qubits · ${stats.gates} statements`;
+}
+
+function clearParseError() {
+  state.errorLine = null;
+  $("parse-error-banner").classList.add("is-hidden");
+  updateEditorGutter();
+}
+
+function showParseError(err) {
+  state.errorLine = err.line || null;
+  $("parse-error-title").textContent = err.line
+    ? `Syntax / Validation Error at Line ${err.line}${err.col ? `, Col ${err.col}` : ""}`
+    : "Circuit Validation Error";
+  $("parse-error-detail").textContent = err.message;
+  $("parse-error-banner").classList.remove("is-hidden");
+  updateEditorGutter();
+}
+
+function parseOptionalDegradedEdge() {
+  const raw = $("cfg-degraded-edge").value.trim();
+  if (!raw) return null;
+  const parts = raw.split(",").map((p) => Number(p.trim()));
+  if (parts.length !== 2 || parts.some((n) => !Number.isInteger(n) || n < 0)) {
+    throw new Error("Fault Link must be two qubit indices like '0,1'.");
+  }
+  return parts;
+}
+
+function parseOptionalPauli() {
+  const raw = $("cfg-pauli").value.trim();
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error('Pauli Observable must be a JSON object like {"ZZ": 1.0}.');
+  }
+  return parsed;
+}
+
+function buildRunPayload() {
+  const source = detectSourcePayload($("circuit-editor").value);
+  const pauli = parseOptionalPauli();
+  const degEdge = parseOptionalDegradedEdge();
+  const deviceVal = $("cfg-device").value || null;
+  return {
+    source_type: source.source_type,
+    qasm: source.qasm,
+    circuit: source.circuit,
+    nqubits: source.nqubits,
+    engine: $("cfg-engine").value,
+    shots: Number($("cfg-shots").value) || 0,
+    seed: $("cfg-seed").value.trim() ? Number($("cfg-seed").value) : null,
+    transpile: $("cfg-transpile").checked,
+    routing: $("cfg-routing").value,
+    restore_mapping: $("cfg-restore-mapping").checked,
+    risk_kappa: Number($("cfg-kappa").value),
+    staleness_hours: Number($("cfg-staleness").value),
+    device_backend: deviceVal,
+    noise_depol: Number($("cfg-depol").value) || 0,
+    noise_readout: Number($("cfg-readout").value) || 0,
+    noise_amp_damp: Number($("cfg-amp").value) || 0,
+    noise_phase_damp: Number($("cfg-phase").value) || 0,
+    expectation_pauli: pauli,
+    enable_zne: $("cfg-zne").checked,
+    zne_extrapolation: $("cfg-zne-extrap").value,
+    mitigate_readout: $("cfg-rem").checked,
+    neyman_shots: $("cfg-neyman").checked,
+    degraded_edge: degEdge,
+    degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
+    include_plots: false,
+  };
+}
+
+function renderActiveTopologyGraph() {
+  const targetId =
+    (state.mode === "preflight" && state.lastPreflight?.recommended_topology) ||
+    $("cfg-device").value ||
+    "fake_5q_drifting";
+
+  const devSpec = state.devices.find((d) => d.id === targetId || d.name === targetId) || state.devices[0];
+  $("topo-device-tag").textContent = devSpec ? devSpec.name : targetId;
+
+  let degEdge = null;
+  try {
+    degEdge = parseOptionalDegradedEdge();
+  } catch {
+    degEdge = null;
+  }
+  const degErr = Number($("cfg-degraded-err").value || 14) / 100.0;
+
+  let layout = state.lastRun?.routing_layout || null;
+  if (state.lastPreflight) {
+    const matchRow = state.lastPreflight.topologies.find((r) => r.topology === (devSpec?.name || targetId));
+    if (matchRow?.risk_layout) layout = matchRow.risk_layout;
+  }
+
+  renderTopologySvg($("topology-svg-container"), devSpec, {
+    layout,
+    degradedEdge: degEdge,
+    degradedError: degErr,
+    onEdgeClick: (edgeStr) => {
+      const cur = $("cfg-degraded-edge").value.trim().replace(/\s+/g, "");
+      if (cur === edgeStr) {
+        $("cfg-degraded-edge").value = "";
+        addLog(`Cleared live TLS fault on edge (${edgeStr}).`, "info");
+      } else {
+        $("cfg-degraded-edge").value = edgeStr;
+        addLog(`Injected ${$("cfg-degraded-err").value}% TLS fault on edge (${edgeStr}). Re-run Pre-Flight to compare routing.`, "info");
+      }
+      renderActiveTopologyGraph();
+    },
+  });
+}
+
+function renderWarnings(warnings = []) {
+  const stack = $("warnings-stack");
+  if (!warnings.length) {
+    stack.innerHTML = "";
+    return;
+  }
+  stack.innerHTML = warnings
+    .map((w) => `<div class="alert alert-warn" role="status">${escapeHtml(w)}</div>`)
+    .join("");
+}
+
+function renderStudioResults() {
+  const data = state.lastRun;
+  if (!data) return;
+
+  renderWarnings(data.warnings || []);
+
+  // KPI 1: ESP
+  $("kpi-esp").textContent = data.esp_estimate != null ? `${(data.esp_estimate * 100).toFixed(1)}%` : "Ideal";
+  $("kpi-esp-sub").textContent = `${data.execution_time_ms.toFixed(1)} ms · ${$("cfg-engine").value}`;
+
+  // KPI 2: Expectation
+  if (data.mitigated_expectation != null) {
+    $("kpi-exp").textContent = Number(data.mitigated_expectation).toFixed(4);
+    $("kpi-exp-sub").textContent = `Raw: ${Number(data.expectation_value).toFixed(4)} (ZNE active)`;
+  } else if (data.expectation_value != null) {
+    $("kpi-exp").textContent = Number(data.expectation_value).toFixed(4);
+    $("kpi-exp-sub").textContent = "Raw noisy/ideal expectation";
+  } else {
+    $("kpi-exp").textContent = "—";
+    $("kpi-exp-sub").textContent = "Set Pauli observable";
+  }
+
+  // KPI 3: Routing overhead
+  const metrics = computeCircuitMetrics(data.logical_operations, data.transpiled_operations);
+  $("kpi-swaps").textContent = `${metrics.logicalCx} → ${metrics.physicalCx} CX`;
+  $("kpi-swaps-sub").textContent = metrics.swaps > 0 ? `+${metrics.swaps} SWAPs inserted` : `${metrics.physicalGates} physical ops`;
+  $("circuit-delta-pill").textContent =
+    metrics.swaps > 0
+      ? `Logical CX: ${metrics.logicalCx} → Physical CX: ${metrics.physicalCx} · +${metrics.swaps} SWAP`
+      : `${metrics.logicalGates} logical → ${metrics.physicalGates} physical ops`;
+
+  // KPI 4: Cloud QPU Equiv
+  const selectedPid = $("cfg-provider").value;
+  const vendorRow = data.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) || data.cost_analysis?.vendors?.[0];
+  if (vendorRow) {
+    $("kpi-cost").textContent = formatUsd(vendorRow.cost_usd);
+    $("kpi-cost-sub").textContent = `${vendorRow.device} equiv. (Local: $0)`;
+  }
+
+  // Distribution chart
+  renderDistributionChart($("dist-chart-container"), data, state.distTab);
+
+  // Classical memory bar
+  const memEntries = Object.entries(data.classical_memory || {});
+  const memBox = $("classical-memory-box");
+  if (memEntries.length) {
+    memBox.classList.remove("is-hidden");
+    memBox.textContent = `Classical Memory: ${memEntries.map(([k, v]) => `${k}=[${v.join(",")}]`).join("  ")}`;
+  } else {
+    memBox.classList.add("is-hidden");
+  }
+
+  // Circuit SVG
+  const showLogical = state.circTab === "logical";
+  renderCircuitSvg(
+    $("circuit-svg-container"),
+    showLogical ? data.logical_operations : data.transpiled_operations,
+    showLogical ? data.logical_nqubits || data.nqubits : data.nqubits,
+    { highlightRouting: !showLogical, layout: data.routing_layout }
+  );
+
+  // ZNE Extrapolation curve
+  const zneCard = $("card-zne-curve");
+  if (data.zne_details) {
+    zneCard.classList.remove("is-hidden");
+    $("zne-badge").textContent = data.zne_details.readout_mitigated ? "REM + ZNE" : "ZNE Only";
+    renderZneCurveSvg($("zne-chart-container"), data.zne_details);
+  } else {
+    zneCard.classList.add("is-hidden");
+  }
+
+  // Also refresh cost table & topology map with latest data
+  if (data.cost_analysis) {
+    renderCostTable($("cost-vendor-tbody"), $("cost-catalog-date"), data.cost_analysis, selectedPid);
+  }
+  renderActiveTopologyGraph();
+}
+
+function renderPreflightResults() {
+  const report = state.lastPreflight;
+  if (!report) return;
+
+  $("pf-summary-title").textContent = report.summary;
+  $("pf-summary-sub").textContent = `Recommended topology: ${report.recommended_topology} · Click "Apply Recommended Config" to sync Studio controls.`;
+  $("btn-apply-recommended").classList.remove("is-hidden");
+  $("pf-elapsed-tag").textContent = report.execution_time_ms ? `${report.execution_time_ms} ms` : "";
+
+  renderTopologyTable($("pf-topo-tbody"), report);
+  renderHelpVsHarmPanel($("hvh-panel-body"), $("hvh-verdict-badge"), report.help_vs_harm);
+  renderCostTable(
+    $("cost-vendor-tbody"),
+    $("cost-catalog-date"),
+    report.cost_analysis,
+    $("cfg-provider").value
+  );
+  renderActiveTopologyGraph();
+}
+
+async function handleRun() {
+  clearParseError();
+  $("btn-run").disabled = true;
+  $("btn-run-label").textContent = "Simulating...";
+
+  let payload;
+  try {
+    payload = buildRunPayload();
+  } catch (err) {
+    showParseError(err);
+    addLog(`Input error: ${err.message}`, "error");
+    $("btn-run").disabled = false;
+    $("btn-run-label").textContent = "Run Simulation";
+    return;
+  }
+
+  addLog(`Running ${payload.engine} (${payload.shots} shots, device=${payload.device_backend || "ideal"})...`);
+  try {
+    const data = await api.run(payload);
+    state.lastRun = data;
+
+    const selectedPid = $("cfg-provider").value;
+    const vendorRow = data.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) || data.cost_analysis?.vendors?.[0];
+    const savedUsd = vendorRow ? Number(vendorRow.cost_usd) : 0;
+    updateSessionSavings(savedUsd);
+
+    appendLocalHistory({
+      engine: payload.engine,
+      num_qubits: data.nqubits,
+      num_gates: data.transpiled_operations.length,
+      shots: payload.shots,
+      execution_time_ms: data.execution_time_ms,
+      saved_usd: savedUsd,
+    });
+
+    renderStudioResults();
+    addLog(`Simulation finished in ${data.execution_time_ms}ms (equiv. QPU cost ${formatUsd(savedUsd)} saved locally).`, "success");
+    announce(`Simulation complete in ${data.execution_time_ms} milliseconds.`);
+  } catch (err) {
+    showParseError(err);
+    addLog(`Simulation failed: ${err.message}`, "error");
+    announce(`Simulation failed: ${err.message}`);
+  } finally {
+    $("btn-run").disabled = false;
+    $("btn-run-label").textContent = "Run Simulation";
+  }
+}
+
+async function handlePreflight() {
+  clearParseError();
+  setMode("preflight");
+  $("btn-preflight").disabled = true;
+  $("btn-preflight-label").textContent = "Running Pre-Flight...";
+
+  let payload;
+  try {
+    const source = detectSourcePayload($("circuit-editor").value);
+    const pauli = parseOptionalPauli();
+    const degEdge = parseOptionalDegradedEdge();
+    payload = {
+      source_type: source.source_type,
+      qasm: source.qasm,
+      circuit: source.circuit,
+      nqubits: source.nqubits,
+      total_shots: Math.max(10, Number($("cfg-shots").value) || 1500),
+      risk_kappa: Number($("cfg-kappa").value),
+      staleness_hours: Number($("cfg-staleness").value),
+      drift_draws: 30,
+      expectation_pauli: pauli,
+      degraded_edge: degEdge,
+      degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
+      vqa_evals_reference: Math.max(1, Number($("cfg-vqa-evals").value) || 100),
+      seed: $("cfg-seed").value.trim() ? Number($("cfg-seed").value) : 42,
+    };
+  } catch (err) {
+    showParseError(err);
+    addLog(`Pre-Flight input error: ${err.message}`, "error");
+    $("btn-preflight").disabled = false;
+    $("btn-preflight-label").textContent = "Pre-Flight & Cost Check";
+    return;
+  }
+
+  addLog(`Running Multi-Topology Pre-Flight & QPU Cost Check (${payload.total_shots} shots)...`);
+  try {
+    const report = await api.preflight(payload);
+    state.lastPreflight = report;
+    renderPreflightResults();
+    addLog(`Pre-Flight complete in ${report.execution_time_ms}ms: ${report.summary}`, "success");
+    announce(`Pre-flight complete. ${report.summary}`);
+  } catch (err) {
+    showParseError(err);
+    addLog(`Pre-Flight failed: ${err.message}`, "error");
+    announce(`Pre-flight failed: ${err.message}`);
+  } finally {
+    $("btn-preflight").disabled = false;
+    $("btn-preflight-label").textContent = "Pre-Flight & Cost Check";
+  }
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll(".mode-tab").forEach((btn) => {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+
+  const isDocs = mode === "docs";
+  $("view-workbench").classList.toggle("is-hidden", isDocs);
+  $("view-docs").classList.toggle("is-hidden", !isDocs);
+
+  if (!isDocs) {
+    $("panel-studio-cards").classList.toggle("is-hidden", mode !== "studio");
+    $("panel-preflight-cards").classList.toggle("is-hidden", mode !== "preflight");
+    if (mode === "preflight") renderActiveTopologyGraph();
+  } else if (state.docTab === "history") {
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+  } else if (!state.activeDocSlug && state.docs.length) {
+    openDoc(state.docs[0].slug);
+  }
+}
+
+async function openDoc(slug) {
+  state.activeDocSlug = slug;
+  document.querySelectorAll(".doc-nav-item").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.slug === slug);
+  });
+  $("docs-reader-title").textContent = "Loading...";
+  try {
+    const doc = await api.getDoc(slug);
+    $("docs-reader-title").textContent = doc.title;
+    $("docs-reader-body").innerHTML = renderSafeMarkdown(doc.content);
+    $("docs-reader-body").querySelectorAll("[data-open-qasm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("circuit-editor").value = btn.getAttribute("data-open-qasm") || "";
+        clearParseError();
+        setMode("studio");
+        addLog(`Loaded tutorial circuit from '${doc.title}' into Studio.`, "success");
+      });
+    });
+  } catch (err) {
+    $("docs-reader-title").textContent = "Error";
+    $("docs-reader-body").innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function applyPreset(presetId) {
+  const p = PRESETS.find((x) => x.id === presetId);
+  if (!p) return;
+  $("circuit-editor").value = p.code;
+  $("cfg-engine").value = p.engine;
+  $("cfg-device").value = p.device;
+  $("cfg-routing").value = p.routing;
+  $("cfg-shots").value = String(p.shots);
+  $("cfg-pauli").value = p.pauli;
+  $("cfg-zne").checked = Boolean(p.zne);
+  clearParseError();
+  renderActiveTopologyGraph();
+  addLog(`Loaded preset: ${p.label}`, "info");
+}
+
+function renderExportContent() {
+  const box = $("export-code-box");
+  if (state.exportTab === "qasm2") {
+    box.textContent =
+      state.lastRun?.openqasm2 ||
+      "// Run Simulation first to generate routed OpenQASM 2.0 export.";
+  } else if (state.exportTab === "curl") {
+    let payloadStr = "{}";
+    try {
+      payloadStr = JSON.stringify(buildRunPayload(), null, 2);
+    } catch (e) {
+      payloadStr = `// Invalid input: ${e.message}`;
+    }
+    box.textContent = `curl -X POST ${API_BASE}/run \\\n  -H "Content-Type: application/json" \\\n  -d '${payloadStr}'`;
+  } else {
+    try {
+      box.textContent = JSON.stringify(buildRunPayload(), null, 2);
+    } catch (e) {
+      box.textContent = `// Invalid input: ${e.message}`;
+    }
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem(THEME_KEY, theme);
+  $("theme-label").textContent = theme === "dark" ? "Light Lab" : "Dark Lab";
+}
+
+async function init() {
+  // Restore theme & session savings
+  const savedTheme = localStorage.getItem(THEME_KEY) || "dark";
+  applyTheme(savedTheme);
+  updateSessionSavings(0);
+  $("footer-api-host").textContent = `API: ${API_BASE}`;
+
+  // Populate presets dropdown & load default Bell preset
+  const sel = $("preset-select");
+  for (const p of PRESETS) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.label;
+    sel.appendChild(opt);
+  }
+  applyPreset("bell");
+
+  // Wire navigation tabs
+  document.querySelectorAll(".mode-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  });
+
+  // Wire Studio sub-tabs
+  document.querySelectorAll("[data-dist-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.distTab = btn.dataset.distTab;
+      document.querySelectorAll("[data-dist-tab]").forEach((b) => {
+        const a = b.dataset.distTab === state.distTab;
+        b.classList.toggle("is-active", a);
+        b.setAttribute("aria-pressed", String(a));
+      });
+      renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab);
+    });
+  });
+
+  document.querySelectorAll("[data-circ-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.circTab = btn.dataset.circTab;
+      document.querySelectorAll("[data-circ-tab]").forEach((b) => {
+        const a = b.dataset.circTab === state.circTab;
+        b.classList.toggle("is-active", a);
+        b.setAttribute("aria-pressed", String(a));
+      });
+      if (state.lastRun) renderStudioResults();
+    });
+  });
+
+  // Wire Docs / History tabs
+  document.querySelectorAll("[data-doc-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.docTab = btn.dataset.docTab;
+      document.querySelectorAll("[data-doc-tab]").forEach((b) => {
+        const a = b.dataset.docTab === state.docTab;
+        b.classList.toggle("is-active", a);
+        b.setAttribute("aria-pressed", String(a));
+      });
+      const isHist = state.docTab === "history";
+      $("docs-nav-list").classList.toggle("is-hidden", isHist);
+      $("btn-clear-local-history").classList.toggle("is-hidden", !isHist);
+      if (isHist) {
+        renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+      } else if (state.activeDocSlug) {
+        openDoc(state.activeDocSlug);
+      } else if (state.docs.length) {
+        openDoc(state.docs[0].slug);
+      }
+    });
+  });
+
+  $("btn-clear-local-history").addEventListener("click", () => {
+    clearLocalHistory();
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+    addLog("Cleared local browser run history.", "info");
+  });
+
+  // Theme toggle
+  $("btn-theme-toggle").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+  });
+
+  // Editor listeners
+  $("circuit-editor").addEventListener("input", () => {
+    clearParseError();
+  });
+  $("circuit-editor").addEventListener("scroll", () => {
+    $("editor-gutter").scrollTop = $("circuit-editor").scrollTop;
+  });
+  $("circuit-editor").addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      handleRun();
+    }
+  });
+
+  // Presets & File import
+  sel.addEventListener("change", () => {
+    if (sel.value) {
+      applyPreset(sel.value);
+      sel.value = "";
+    }
+  });
+
+  $("btn-import").addEventListener("click", () => $("file-upload").click());
+  $("file-upload").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      $("circuit-editor").value = String(evt.target?.result || "");
+      clearParseError();
+      addLog(`Imported ${file.name} (${$("source-format-badge").textContent}).`, "info");
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+
+  // Sliders & controls
+  const syncAdvSummary = () => {
+    const k = Number($("cfg-kappa").value).toFixed(1);
+    const dt = Number($("cfg-staleness").value).toFixed(1);
+    $("val-kappa").textContent = k;
+    $("val-staleness").textContent = dt;
+    $("adv-summary-tag").textContent = `κ=${k} · Δt=${dt}h`;
+  };
+  $("cfg-kappa").addEventListener("input", syncAdvSummary);
+  $("cfg-staleness").addEventListener("input", syncAdvSummary);
+  $("cfg-device").addEventListener("change", renderActiveTopologyGraph);
+  $("cfg-degraded-edge").addEventListener("input", renderActiveTopologyGraph);
+  $("cfg-degraded-err").addEventListener("input", renderActiveTopologyGraph);
+  $("cfg-provider").addEventListener("change", () => {
+    if (state.lastRun) renderStudioResults();
+    if (state.lastPreflight) renderPreflightResults();
+  });
+
+  $("btn-pauli-default").addEventListener("click", () => {
+    const stats = estimateQubitAndGateCounts($("circuit-editor").value);
+    const n = Number(stats.qubits) > 0 ? Math.min(Number(stats.qubits), 12) : 2;
+    $("cfg-pauli").value = JSON.stringify({ ["Z".repeat(n)]: 1.0 });
+  });
+
+  // Action buttons
+  $("btn-run").addEventListener("click", handleRun);
+  $("btn-preflight").addEventListener("click", handlePreflight);
+  $("btn-apply-recommended").addEventListener("click", () => {
+    if (!state.lastPreflight) return;
+    const rec = state.lastPreflight.recommended_topology;
+    const opt = [...$("cfg-device").options].find((o) => o.value === rec);
+    if (opt) $("cfg-device").value = rec;
+    $("cfg-routing").value = "risk_fsabre";
+    $("cfg-transpile").checked = true;
+    $("cfg-zne").checked = Boolean(state.lastPreflight.help_vs_harm?.zne_helps);
+    $("cfg-neyman").checked = true;
+    addLog(`Applied recommended config: device=${rec}, routing=risk_fsabre, ZNE=${$("cfg-zne").checked}.`, "success");
+    setMode("studio");
+    handleRun();
+  });
+
+  // Console drawer toggle
+  $("btn-console-toggle").addEventListener("click", () => {
+    const drawer = $("console-drawer");
+    const collapsed = drawer.classList.toggle("is-collapsed");
+    $("btn-console-toggle").setAttribute("aria-expanded", String(!collapsed));
+    $("console-chevron").textContent = collapsed ? "▲" : "▼";
+  });
+
+  // Export modal
+  $("btn-export-drawer").addEventListener("click", () => {
+    renderExportContent();
+    $("export-copy-status").textContent = "";
+    $("export-dialog").showModal();
+  });
+  $("btn-export-close").addEventListener("click", () => $("export-dialog").close());
+  document.querySelectorAll("[data-export-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.exportTab = btn.dataset.exportTab;
+      document.querySelectorAll("[data-export-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.exportTab === state.exportTab));
+      renderExportContent();
+    });
+  });
+  $("btn-export-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("export-code-box").textContent);
+      $("export-copy-status").textContent = "Copied!";
+    } catch {
+      $("export-copy-status").textContent = "Select & copy manually.";
+    }
+  });
+
+  // Bootstrap live backend health, devices, and docs
+  try {
+    const h = await api.health();
+    $("health-dot").className = "status-dot";
+    $("health-text").textContent = `Online · v${h.version || "0.5.1"}`;
+    $("app-version-pill").textContent = `v${h.version || "0.5.1"}`;
+  } catch (err) {
+    $("health-dot").className = "status-dot is-error";
+    $("health-text").textContent = "API Offline";
+    addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
+  }
+
+  try {
+    const devRes = await api.devices();
+    state.devices = devRes.devices || [];
+    renderActiveTopologyGraph();
+  } catch (err) {
+    addLog(`Could not load device catalog: ${err.message}`, "error");
+  }
+
+  try {
+    const docRes = await api.listDocs();
+    state.docs = docRes.docs || [];
+    $("docs-nav-list").innerHTML = state.docs
+      .map(
+        (d) =>
+          `<button type="button" class="doc-nav-item" data-slug="${escapeHtml(d.slug)}">${escapeHtml(d.title)}</button>`
+      )
+      .join("");
+    $("docs-nav-list").querySelectorAll(".doc-nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => openDoc(btn.dataset.slug));
+    });
+  } catch (err) {
+    addLog(`Could not load docs index: ${err.message}`, "error");
+  }
+
+  // Run initial Bell State immediately so first paint shows real 50/50 probabilities & SVG!
+  handleRun();
+}
+
+init();

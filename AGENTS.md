@@ -4,14 +4,14 @@ Single source of truth for all coding agents (Antigravity, Claude Code, Codex, e
 
 ## 1. Scope & File Hierarchy
 - Read [README.md](README.md) for project overview, install extras, CLI, and Python API quickstart.
-- [web/AGENTS.md](web/AGENTS.md) is loaded automatically when working inside `web/` and owns Next.js 16–specific rules (do not duplicate them here).
+- [web/](web/) is a zero-build modular HTML/CSS/ES2022 frontend served directly by FastAPI at `/web/index.html` (verified against [docs/ui-checklist.md](docs/ui-checklist.md)).
 - **Ignore stale local artifacts:** `PROJECT.md` and `.agents/` are gitignored historical logs from earlier runs — never treat them as current specifications.
 
 ## 2. Repository Map
-- **Ingestion & IR:** `src/qvm/parser.py` (OpenQASM 2.0 / JSON), `src/qvm/qasm3_parser.py` + `src/qvm/qasm3.lark` (OpenQASM 3.0 LALR(1)), `src/qvm/ir.py` (`QuantumCircuit` IR, Qiskit/Cirq bridges), `src/qvm/exceptions.py` (`QVMError` hierarchy).
+- **Ingestion & IR:** `src/qvm/parser.py` (OpenQASM 2.0 / JSON), `src/qvm/qasm3_parser.py` + `src/qvm/qasm3.lark` (OpenQASM 3.0 LALR(1)), `src/qvm/ir.py` (`QuantumCircuit` IR, Qiskit/Cirq bridges), `src/qvm/util/export.py` (strict OpenQASM 2.0 export), `src/qvm/exceptions.py` (`QVMError` hierarchy).
 - **Compilation & Routing:** `src/qvm/architecture.py` (coupling graphs & drift profiles), `src/qvm/transpiler.py` (`greedy`, `sabre`, `fsabre`, `risk_fsabre`, `zne_aware`), `src/qvm/decomposer.py`.
-- **Simulation, Noise & Mitigation:** `src/qvm/simulator.py` (`Simulator`, `DensityMatrixSimulator`), `src/qvm/mps_simulator.py`, `src/qvm/noise.py` (Kraus channels, `NoiseModel`, `DeviceBackend`), `src/qvm/mitigation.py` (arity-stratified unitary folding ZNE, tensor-factorized REM), `src/qvm/preflight.py` (ESP + ZNE Help-vs-Harm Advisor), `src/qvm/observable.py`, `src/qvm/vqe.py`, `src/qvm/qaoa.py`.
-- **Interfaces & Benchmarks:** `src/qvm/cli.py`, `api/app.py` (FastAPI + optional Supabase), `web/` (Next.js 16 dashboard), `benchmarks/run_audit.py`, `benchmarks/ablation_noise_routing.py`.
+- **Simulation, Noise, Mitigation & Cost:** `src/qvm/simulator.py` (`Simulator`, `DensityMatrixSimulator`), `src/qvm/mps_simulator.py`, `src/qvm/noise.py` (Kraus channels, `NoiseModel`, `DeviceBackend` + calibration JSON snapshots), `src/qvm/mitigation.py` (arity-stratified unitary folding ZNE, Neyman shot allocation, tensor-factorized REM), `src/qvm/preflight.py` (ESP + Drift + ZNE Help-vs-Harm Advisor), `src/qvm/cost.py` + `src/qvm/pricing_catalog.json` (hardware-accurate cloud QPU cost engine), `src/qvm/observable.py`, `src/qvm/vqe.py`, `src/qvm/qaoa.py`.
+- **Interfaces & Benchmarks:** `src/qvm/cli.py`, `api/app.py` (FastAPI + optional Supabase + `/web` static mount), `web/` (zero-build 3-mode Workbench SPA + `web/docs-content/`), `benchmarks/run_audit.py`, `benchmarks/ablation_noise_routing.py`.
 
 ## 3. Core Engineering & Scientific Invariants
 - **Lean core:** Keep `src/qvm/` core pure NumPy, SciPy, and Lark; optional extras (`qiskit`, `cirq`, `viz`, `server`) must degrade cleanly via `MissingBackendError`.
@@ -37,12 +37,12 @@ A task or audit loop is complete only when all applicable criteria below pass:
   - Python test suite: `python3 -m pytest tests/ -q` passes with zero failures (report any skipped tests explicitly).
   - Algorithm corpus audit (when parsers, IR, simulators, or transpiler change): `python3 -m benchmarks.run_audit`.
   - Noise/routing/mitigation ablation (when `noise.py`, `transpiler.py`, `mitigation.py`, or `preflight.py` change): `python3 benchmarks/ablation_noise_routing.py`.
-  - Web lint & build (when `web/` changes): `cd web && npm run lint && npm run build` (if offline without `web/node_modules`, state that transparently). Run `ruff` / `mypy` once added to `pyproject.toml` `[dev]` (tracked in `docs/backlog.md`).
+  - Web UI verification (when `web/` changes): verify zero JS syntax errors (`node --check web/js/*.js`), `tests/test_api.py::test_static_client_served` passes, and live rendering meets [docs/ui-checklist.md](docs/ui-checklist.md). Run `ruff` / `mypy` once added to `pyproject.toml` `[dev]` (tracked in `docs/backlog.md`).
 - **Scientific & numerical invariants hold:** unitarity of clean gates, density-matrix trace $= 1$ and positive semi-definiteness (PSD), ideal unitary-folding state preservation, zero-noise convergence, and uniform-noise control checks where applicable.
 - **Audit severity gate:** Zero `Critical` or `High` findings remain in the latest audit.
 - **Security basics:**
   - Pydantic schema validation and compute resource limits (`max_qubits`, `max_ops`, `shots`, circuit size bounds — OWASP API4) enforced on simulation/compute endpoints.
   - Authentication, authorization, and Row-Level Security (RLS) enforced on every persisted or user-scoped endpoint and multi-tenant table; explicit non-wildcard CORS when `allow_credentials=True`.
-  - Zero hardcoded secrets in code (Twelve-Factor config via `.env`); run `pip-audit` / `npm audit` when dependencies change online.
-- **UI work:** Passes every item in [docs/ui-checklist.md](docs/ui-checklist.md) and complies with [web/AGENTS.md](web/AGENTS.md).
+  - Zero hardcoded secrets in code (Twelve-Factor config via `.env`); run `pip-audit` when dependencies change online.
+- **UI work:** Passes every item in [docs/ui-checklist.md](docs/ui-checklist.md).
 - **Stop rule:** Once all criteria above are met, **stop iterating**. Record remaining `Medium` and `Low` findings in [docs/backlog.md](docs/backlog.md) instead of starting another audit loop.

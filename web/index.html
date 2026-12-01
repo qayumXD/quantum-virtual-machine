@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QVM — Quantum Pre-Flight Workbench &amp; QPU Cost Gatekeeper</title>
+  <meta name="description" content="Quantum Virtual Machine: local pre-flight simulator, drift-aware Risk-FSABRE routing, ZNE Help-vs-Harm advisor, and cloud QPU cost gatekeeper." />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/layout.css" />
+  <link rel="stylesheet" href="./styles/components.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to workspace</a>
+
+  <!-- Single Top Application Header -->
+  <header class="app-header">
+    <div class="brand-cluster">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(30 12 12)"></ellipse>
+          <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-30 12 12)"></ellipse>
+          <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">QVM</span>
+        <span id="app-version-pill" class="badge badge-neutral">v0.5.1</span>
+      </div>
+
+      <nav class="mode-nav" aria-label="Workspace modes">
+        <button type="button" class="mode-tab is-active" data-mode="studio" aria-pressed="true">
+          Studio
+        </button>
+        <button type="button" class="mode-tab" data-mode="preflight" aria-pressed="false">
+          Pre-Flight &amp; QPU Cost
+        </button>
+        <button type="button" class="mode-tab" data-mode="docs" aria-pressed="false">
+          Docs &amp; History
+        </button>
+      </nav>
+    </div>
+
+    <div class="header-actions">
+      <div id="session-savings-pill" class="savings-pill" title="Estimated cloud QPU spend avoided by running circuits locally in this session">
+        <span class="savings-dot" aria-hidden="true"></span>
+        <span>Local Saved: <strong id="session-saved-amount">$0.00</strong></span>
+      </div>
+
+      <button type="button" id="btn-theme-toggle" class="btn btn-ghost" aria-label="Toggle Light and Dark lab theme" title="Switch Light / Dark Lab Theme">
+        <span id="theme-label">Light Lab</span>
+      </button>
+
+      <div id="health-pill" class="health-pill" title="FastAPI Backend Health">
+        <span class="status-dot is-pending" id="health-dot" aria-hidden="true"></span>
+        <span id="health-text">Connecting...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live screen-reader announcement region (WCAG 2.2 4.1.3) -->
+  <div id="aria-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Main Workspace -->
+  <main id="main-content" class="app-main">
+    <!-- ==================== MODE 1 & 2 SHARED WORKBENCH SHELL ==================== -->
+    <section id="view-workbench" class="workbench-grid" aria-label="Quantum Workbench">
+      <!-- LEFT COLUMN: Editor + Config Controls -->
+      <aside class="pane pane-left">
+        <!-- Circuit Editor Card -->
+        <div class="panel editor-panel">
+          <div class="panel-bar">
+            <div class="panel-bar-left">
+              <h1 class="panel-heading">Circuit Editor</h1>
+              <span id="source-format-badge" class="badge badge-info">OpenQASM 3</span>
+            </div>
+            <div class="panel-bar-right">
+              <label for="preset-select" class="sr-only">Load example circuit preset</label>
+              <select id="preset-select" class="input-select input-compact" title="Load an example circuit">
+                <option value="">Presets...</option>
+              </select>
+              <input type="file" id="file-upload" class="sr-only" accept=".qasm,.json,.txt" />
+              <button type="button" id="btn-import" class="btn btn-secondary btn-sm">Import</button>
+              <button type="button" id="btn-export-drawer" class="btn btn-secondary btn-sm">Export</button>
+            </div>
+          </div>
+
+          <div id="parse-error-banner" class="alert alert-error is-hidden" role="alert">
+            <div class="alert-title" id="parse-error-title">Syntax Error</div>
+            <div class="alert-body" id="parse-error-detail"></div>
+          </div>
+
+          <div class="editor-shell">
+            <div id="editor-gutter" class="editor-gutter" aria-hidden="true">1</div>
+            <label for="circuit-editor" class="sr-only">OpenQASM or JSON circuit source code</label>
+            <textarea id="circuit-editor" class="editor-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+          </div>
+
+          <div class="editor-statusbar">
+            <span id="editor-stats" class="mono-muted">2 qubits · 2 gates</span>
+            <span class="mono-muted">Ctrl+Enter to Run</span>
+          </div>
+        </div>
+
+        <!-- Primary Action Bar -->
+        <div class="action-bar">
+          <button type="button" id="btn-run" class="btn btn-primary btn-grow">
+            <span id="btn-run-label">Run Simulation</span>
+          </button>
+          <button type="button" id="btn-preflight" class="btn btn-accent-outline btn-grow">
+            <span id="btn-preflight-label">Pre-Flight &amp; Cost Check</span>
+          </button>
+        </div>
+
+        <!-- Compact Controls -->
+        <div class="panel controls-panel">
+          <div class="panel-bar">
+            <h2 class="panel-heading">Execution &amp; Hardware Controls</h2>
+          </div>
+
+          <div class="controls-body">
+            <!-- Core Simulation -->
+            <div class="control-grid">
+              <div class="field">
+                <label for="cfg-engine">Engine</label>
+                <select id="cfg-engine" class="input-select">
+                  <option value="statevector">Statevector (Exact, ≤14Q)</option>
+                  <option value="density_matrix">Density Matrix (Noisy, ≤8Q)</option>
+                  <option value="mps">MPS Tensor Network (≤24Q)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-shots">Shots</label>
+                <input id="cfg-shots" type="number" class="input-field" min="0" max="50000" step="100" value="1000" />
+              </div>
+              <div class="field">
+                <label for="cfg-device">Device Profile</label>
+                <select id="cfg-device" class="input-select">
+                  <option value="">Ideal (No Noise)</option>
+                  <option value="fake_5q_drifting" selected>fake_5q_drifting (TLS Drift)</option>
+                  <option value="fake_5q_bowtie">fake_5q_bowtie (Heterogeneous)</option>
+                  <option value="fake_5q">fake_5q (5Q Linear)</option>
+                  <option value="fake_4q_ring">fake_4q_ring (4Q Ring)</option>
+                  <option value="fake_7q_hetero">fake_7q_hetero (7Q T-Junction)</option>
+                  <option value="qiskit_generic_5q_v2">qiskit_generic_5q_v2 (Qiskit Snapshot)</option>
+                  <option value="heavy_hex_7q_drift">heavy_hex_7q_drift (7Q Drift Profile)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-routing">Routing Strategy</label>
+                <select id="cfg-routing" class="input-select">
+                  <option value="risk_fsabre" selected>Risk-FSABRE (Drift-Aware)</option>
+                  <option value="fsabre">F-SABRE (Static Fidelity)</option>
+                  <option value="zne_aware">ZNE-Aware (Post-ZNE MSE)</option>
+                  <option value="sabre">SABRE (Hop Count)</option>
+                  <option value="greedy">Greedy (BFS)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="checkbox-row">
+              <label class="checkbox-label" for="cfg-transpile">
+                <input id="cfg-transpile" type="checkbox" checked />
+                <span>Transpile to Topology</span>
+              </label>
+              <label class="checkbox-label" for="cfg-restore-mapping">
+                <input id="cfg-restore-mapping" type="checkbox" />
+                <span>Restore Identity Map</span>
+              </label>
+              <div class="inline-field">
+                <label for="cfg-seed">Seed</label>
+                <input id="cfg-seed" type="number" class="input-field input-xs" value="42" placeholder="Rnd" />
+              </div>
+            </div>
+
+            <!-- Progressive Disclosure Accordion for Advanced Noise, Drift & ZNE -->
+            <details class="accordion" open>
+              <summary class="accordion-summary">
+                <span>Drift Risk, Fault Injection &amp; ZNE Mitigation</span>
+                <span class="mono-muted" id="adv-summary-tag">κ=2.0 · Δt=1.0h</span>
+              </summary>
+
+              <div class="accordion-body">
+                <div class="control-grid">
+                  <div class="field">
+                    <label for="cfg-kappa">Risk Multiplier κ (<span id="val-kappa" class="mono">2.0</span>)</label>
+                    <input id="cfg-kappa" type="range" min="0" max="4" step="0.2" value="2.0" class="input-range" />
+                  </div>
+                  <div class="field">
+                    <label for="cfg-staleness">Calibration Age Δt (<span id="val-staleness" class="mono">1.0</span>h)</label>
+                    <input id="cfg-staleness" type="range" min="0" max="12" step="0.5" value="1.0" class="input-range" />
+                  </div>
+                </div>
+
+                <div class="control-grid">
+                  <div class="field">
+                    <label for="cfg-degraded-edge">Fault Link (or click graph edge)</label>
+                    <input id="cfg-degraded-edge" type="text" class="input-field" placeholder="e.g. 0,1" />
+                  </div>
+                  <div class="field">
+                    <label for="cfg-degraded-err">Fault 2Q Error %</label>
+                    <input id="cfg-degraded-err" type="number" class="input-field" min="0" max="50" step="1" value="14" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="cfg-pauli">Pauli Observable JSON (Required for Expectation &amp; ZNE)</label>
+                  <div class="pauli-row">
+                    <input id="cfg-pauli" type="text" class="input-field" value='{"ZZ": 1.0}' placeholder='{"ZZ": -1.0, "XI": 0.5}' />
+                    <button type="button" id="btn-pauli-default" class="btn btn-secondary btn-sm" title="Set Z...Z observable for current qubit count">Auto Z…Z</button>
+                  </div>
+                </div>
+
+                <div class="checkbox-row">
+                  <label class="checkbox-label" for="cfg-zne">
+                    <input id="cfg-zne" type="checkbox" />
+                    <span>Enable Unitary-Folding ZNE</span>
+                  </label>
+                  <label class="checkbox-label" for="cfg-rem">
+                    <input id="cfg-rem" type="checkbox" checked />
+                    <span>Readout REM</span>
+                  </label>
+                  <label class="checkbox-label" for="cfg-neyman">
+                    <input id="cfg-neyman" type="checkbox" checked />
+                    <span>Neyman Shots</span>
+                  </label>
+                </div>
+
+                <div class="control-grid">
+                  <div class="field">
+                    <label for="cfg-zne-extrap">ZNE Extrapolation</label>
+                    <select id="cfg-zne-extrap" class="input-select">
+                      <option value="linear">Linear (OLS)</option>
+                      <option value="exponential" selected>Exponential Decay</option>
+                      <option value="richardson">Richardson Polynomial</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-provider">Target Cloud QPU Vendor</label>
+                    <select id="cfg-provider" class="input-select">
+                      <option value="braket_iqm_garnet" selected>AWS Braket — IQM Garnet</option>
+                      <option value="braket_rigetti">AWS Braket — Rigetti Ankaa</option>
+                      <option value="braket_ionq_forte">AWS Braket — IonQ Forte</option>
+                      <option value="azure_quantinuum_h">Azure — Quantinuum H-Series</option>
+                      <option value="azure_ionq_aria">Azure — IonQ Aria PAYG</option>
+                      <option value="ibm_quantum_payg">IBM Quantum PAYG (Est.)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <details class="sub-accordion">
+                  <summary class="sub-summary">Custom Manual Noise Channels (when Device = Ideal)</summary>
+                  <div class="control-grid sub-grid">
+                    <div class="field">
+                      <label for="cfg-depol">Depolarizing p</label>
+                      <input id="cfg-depol" type="number" class="input-field" min="0" max="1" step="0.01" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="cfg-readout">Readout p</label>
+                      <input id="cfg-readout" type="number" class="input-field" min="0" max="1" step="0.01" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="cfg-amp">Amp Damp γ</label>
+                      <input id="cfg-amp" type="number" class="input-field" min="0" max="1" step="0.01" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="cfg-phase">Phase Damp γ</label>
+                      <input id="cfg-phase" type="number" class="input-field" min="0" max="1" step="0.01" value="0" />
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </details>
+          </div>
+        </div>
+      </aside>
+
+      <!-- RIGHT COLUMN: Mode-Aware Visual Inspector -->
+      <section class="pane pane-right" aria-label="Simulation and Pre-Flight Inspector">
+        <div id="warnings-stack" class="warnings-stack"></div>
+
+        <!-- ========== STUDIO VIEW CARDS ========== -->
+        <div id="panel-studio-cards" class="cards-stack">
+          <!-- KPI Strip -->
+          <div class="kpi-strip">
+            <div class="kpi-card">
+              <div class="kpi-label">ESP Reliability</div>
+              <div class="kpi-value" id="kpi-esp">—</div>
+              <div class="kpi-sub" id="kpi-esp-sub">Run to evaluate</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Expectation ⟨H⟩</div>
+              <div class="kpi-value" id="kpi-exp">—</div>
+              <div class="kpi-sub" id="kpi-exp-sub">Raw vs. Mitigated</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Routing Overhead</div>
+              <div class="kpi-value" id="kpi-swaps">—</div>
+              <div class="kpi-sub" id="kpi-swaps-sub">Logical → Physical CX</div>
+            </div>
+            <div class="kpi-card kpi-highlight">
+              <div class="kpi-label">Cloud QPU Equiv.</div>
+              <div class="kpi-value" id="kpi-cost">—</div>
+              <div class="kpi-sub" id="kpi-cost-sub">Local runtime: $0.00</div>
+            </div>
+          </div>
+
+          <!-- Dual Probabilities & Sampled Counts Chart -->
+          <div class="panel">
+            <div class="panel-bar">
+              <h2 class="panel-heading">Quantum State &amp; Measurement Distribution</h2>
+              <div class="segmented" role="group" aria-label="Distribution view">
+                <button type="button" class="seg-btn is-active" data-dist-tab="probs" aria-pressed="true">Analytical Probs</button>
+                <button type="button" class="seg-btn" data-dist-tab="counts" aria-pressed="false">Sampled Counts</button>
+              </div>
+            </div>
+            <div class="panel-content">
+              <div id="dist-chart-container" class="svg-stage">
+                <div class="empty-state">Click <strong>Run Simulation</strong> to inspect exact pre-measurement probabilities and shot counts.</div>
+              </div>
+              <div id="classical-memory-box" class="memory-bar is-hidden"></div>
+            </div>
+          </div>
+
+          <!-- Logical vs Physical Circuit Diff SVG -->
+          <div class="panel">
+            <div class="panel-bar">
+              <div class="panel-bar-left">
+                <h2 class="panel-heading">Circuit Diagram (Logical vs. Physical SWAP Diff)</h2>
+                <span id="circuit-delta-pill" class="badge badge-neutral">0 ops</span>
+              </div>
+              <div class="segmented" role="group" aria-label="Circuit view">
+                <button type="button" class="seg-btn is-active" data-circ-tab="physical" aria-pressed="true">Physical (Routed)</button>
+                <button type="button" class="seg-btn" data-circ-tab="logical" aria-pressed="false">Logical (Input)</button>
+              </div>
+            </div>
+            <div class="panel-content">
+              <div id="circuit-svg-container" class="svg-scroll-stage">
+                <div class="empty-state">All 22 gates, SWAP insertions, measurements, and classical guards render cleanly as crisp SVG.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ZNE Extrapolation Curve (shown when ZNE active) -->
+          <div id="card-zne-curve" class="panel is-hidden">
+            <div class="panel-bar">
+              <h2 class="panel-heading">Zero-Noise Extrapolation (ZNE) Fit &amp; Variance</h2>
+              <span id="zne-badge" class="badge badge-success">REM + ZNE</span>
+            </div>
+            <div class="panel-content">
+              <div id="zne-chart-container" class="svg-stage"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== PRE-FLIGHT & QPU COST GATEKEEPER CARDS ========== -->
+        <div id="panel-preflight-cards" class="cards-stack is-hidden">
+          <!-- Go/No-Go Banner -->
+          <div id="preflight-banner" class="panel preflight-banner">
+            <div class="preflight-banner-main">
+              <div>
+                <div class="kpi-label">Pre-Flight QPU Gatekeeper Verdict</div>
+                <h2 id="pf-summary-title" class="pf-title">Run Pre-Flight Check to benchmark topologies &amp; cloud QPU spend</h2>
+                <p id="pf-summary-sub" class="muted-text">Evaluates Hop-SABRE vs. Risk-FSABRE calibration-drift tail fidelity (p5), ZNE Help-vs-Harm shot break-even, and deterministic multi-vendor QPU costs locally.</p>
+              </div>
+              <button type="button" id="btn-apply-recommended" class="btn btn-primary is-hidden">Apply Recommended Config</button>
+            </div>
+          </div>
+
+          <!-- Two-Column Visual Row: Interactive Topology Graph + ZNE Help-vs-Harm Meter -->
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-bar">
+                <h2 class="panel-heading">Interactive Hardware Coupling Map</h2>
+                <span id="topo-device-tag" class="badge badge-info">fake_5q_drifting</span>
+              </div>
+              <div class="panel-content">
+                <p class="helper-hint">Click any link to inject or clear a live <strong>TLS calibration fault</strong>. Badges show logical → physical qubit placement.</p>
+                <div id="topology-svg-container" class="svg-stage"></div>
+                <div id="topo-legend" class="legend-row">
+                  <span class="legend-item"><span class="dot dot-good"></span>≤1.5% 2Q err</span>
+                  <span class="legend-item"><span class="dot dot-warn"></span>1.5–5%</span>
+                  <span class="legend-item"><span class="dot dot-bad"></span>&gt;5% / TLS Fault</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-bar">
+                <h2 class="panel-heading">ZNE Help-vs-Harm &amp; Neyman Shot Budget</h2>
+                <span id="hvh-verdict-badge" class="badge badge-neutral">Pending</span>
+              </div>
+              <div class="panel-content">
+                <div id="hvh-panel-body">
+                  <div class="empty-state">Run <strong>Pre-Flight &amp; Cost Check</strong> to compute OLS variance amplification, break-even shots, and Neyman optimal shot splits.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-Topology Comparison Table -->
+          <div class="panel">
+            <div class="panel-bar">
+              <h2 class="panel-heading">Multi-Topology Drift Tail Comparison (Hop-SABRE vs. Risk-FSABRE)</h2>
+              <span class="mono-muted" id="pf-elapsed-tag"></span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="pf-topo-table">
+                <thead>
+                  <tr>
+                    <th>Topology</th>
+                    <th>CX (Hop → Risk)</th>
+                    <th>Hop p5 Tail</th>
+                    <th>Risk p5 Tail</th>
+                    <th>Verification</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody id="pf-topo-tbody">
+                  <tr><td colspan="6" class="empty-cell">No Pre-Flight run yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- QPU Cost Gatekeeper Multi-Vendor Table -->
+          <div class="panel">
+            <div class="panel-bar">
+              <div class="panel-bar-left">
+                <h2 class="panel-heading">Cloud QPU Cost-Savings Gatekeeper</h2>
+                <span id="cost-catalog-date" class="badge badge-neutral">Catalog verified 2026-12-01</span>
+              </div>
+              <div class="inline-field">
+                <label for="cfg-vqa-evals">VQA/Debug Evals</label>
+                <input id="cfg-vqa-evals" type="number" class="input-field input-xs" min="1" max="10000" value="100" />
+              </div>
+            </div>
+            <div class="panel-content">
+              <p class="helper-hint">Strictly separates <strong>planar superconducting QPUs</strong> (SWAP routing + drift savings) from <strong>all-to-all trapped-ion QPUs</strong> (local offload + ZNE blocking + Neyman shot savings only).</p>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Cloud QPU</th>
+                      <th>Topology Class</th>
+                      <th>Single Run</th>
+                      <th>ZNE Block / Neyman Saved</th>
+                      <th>Local Loop Offload Saved</th>
+                      <th>Billing Basis</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cost-vendor-tbody">
+                    <tr><td colspan="6" class="empty-cell">Run Simulation or Pre-Flight to calculate multi-vendor QPU costs.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== MODE 3: DOCS, TUTORIALS & RUN HISTORY ==================== -->
+    <section id="view-docs" class="docs-grid is-hidden" aria-label="Documentation, Tutorials, and Run History">
+      <aside class="panel docs-sidebar">
+        <div class="panel-bar">
+          <h2 class="panel-heading">Guides &amp; Logs</h2>
+          <div class="segmented" role="group" aria-label="Docs or History">
+            <button type="button" class="seg-btn is-active" data-doc-tab="guides" aria-pressed="true">Docs (17)</button>
+            <button type="button" class="seg-btn" data-doc-tab="history" aria-pressed="false">History</button>
+          </div>
+        </div>
+        <div id="docs-nav-list" class="docs-nav-list"></div>
+      </aside>
+
+      <div class="panel docs-reader">
+        <div class="panel-bar">
+          <h2 id="docs-reader-title" class="panel-heading">Documentation</h2>
+          <div class="panel-bar-right">
+            <button type="button" id="btn-clear-local-history" class="btn btn-secondary btn-sm is-hidden">Clear Local Logs</button>
+          </div>
+        </div>
+        <div id="docs-reader-body" class="docs-reader-body prose">
+          <div class="empty-state">Select a guide from the sidebar or switch to History to inspect past local and backend runs.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Collapsible Execution Console Drawer -->
+  <section class="console-drawer is-collapsed" id="console-drawer" aria-label="Execution Console">
+    <button type="button" class="console-toggle" id="btn-console-toggle" aria-expanded="false">
+      <span>Execution Console (<span id="console-count">0</span>)</span>
+      <span id="console-last-msg" class="console-preview">Ready.</span>
+      <span id="console-chevron" aria-hidden="true">▲</span>
+    </button>
+    <div id="console-log-list" class="console-body"></div>
+  </section>
+
+  <!-- Export Dialog Modal -->
+  <dialog id="export-dialog" class="modal-dialog" aria-labelledby="export-dialog-title">
+    <div class="modal-header">
+      <h2 id="export-dialog-title" class="panel-heading">Export Circuit &amp; API Payload</h2>
+      <button type="button" id="btn-export-close" class="btn btn-ghost btn-sm" aria-label="Close export modal">✕</button>
+    </div>
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="seg-btn is-active" data-export-tab="qasm2">OpenQASM 2.0 (Routed)</button>
+      <button type="button" class="seg-btn" data-export-tab="curl">cURL /run</button>
+      <button type="button" class="seg-btn" data-export-tab="json">JSON Request</button>
+    </div>
+    <pre id="export-code-box" class="export-code"></pre>
+    <div class="modal-footer">
+      <button type="button" id="btn-export-copy" class="btn btn-primary btn-sm">Copy to Clipboard</button>
+      <span id="export-copy-status" class="mono-muted"></span>
+    </div>
+  </dialog>
+
+  <footer class="app-footer">
+    <div class="footer-left">
+      <span id="footer-api-host" class="mono-muted">API: same-origin</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span class="mono-muted">Zero-Build Local Workbench</span>
+    </div>
+    <div class="footer-right mono-muted">
+      Quantum Virtual Machine · Offline-Ready Scientific Edition
+    </div>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
