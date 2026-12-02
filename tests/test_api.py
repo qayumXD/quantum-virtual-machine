@@ -312,3 +312,65 @@ def test_preflight_dynamic_dm_honesty_and_large_circuit():
     assert r_8q.status_code == 200
     assert len(r_8q.json()["topologies"]) >= 1
     assert r_8q.json()["topologies"][0]["dm_verified"] is False
+
+
+BELL_QASM3 = """OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
+h q[0];
+cx q[0], q[1];
+c[0] = measure q[0];
+c[1] = measure q[1];
+"""
+
+
+def test_ideal_landing_run_is_exact_and_reports_no_esp():
+    """UI checklist §2: the ideal Bell landing run is exact 50/50 and carries no ESP (nothing to estimate)."""
+    resp = client.post("/run", json={
+        "source_type": "qasm", "qasm": BELL_QASM3, "engine": "statevector", "shots": 1000,
+        "seed": 42, "transpile": True, "routing": "risk_fsabre", "device_backend": None, "include_plots": False,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["esp_estimate"] is None
+    assert data["logical_probabilities"] == pytest.approx([0.5, 0.0, 0.0, 0.5], abs=1e-9)
+
+
+def test_noisy_device_run_marginalizes_to_logical_register():
+    """Physical 5Q probabilities are traced back onto the 2 logical qubits via the final routing layout."""
+    resp = client.post("/run", json={
+        "source_type": "qasm", "qasm": BELL_QASM3, "engine": "density_matrix", "shots": 0,
+        "seed": 42, "transpile": True, "routing": "risk_fsabre", "device_backend": "fake_5q_drifting",
+        "include_plots": False,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["nqubits"] == 5 and len(data["probabilities"]) == 32
+    lp = data["logical_probabilities"]
+    assert len(lp) == 4
+    assert sum(lp) == pytest.approx(1.0, abs=1e-9)
+    assert lp[0] + lp[3] > 0.85  # noisy, but Bell support dominates
+    assert data["esp_estimate"] is not None
+
+
+def test_marginalize_to_logical_matches_unrouted_ideal_under_swaps():
+    """Noiseless routed simulation, marginalized through the final layout, equals the unrouted statevector."""
+    import numpy as np
+    from api.app import _marginalize_to_logical
+    from qvm.noise import DeviceBackend
+    from qvm.qasm3_parser import OpenQASM3Parser
+    from qvm.simulator import Simulator
+    from qvm.transpiler import Transpiler
+
+    qasm = "OPENQASM 3.0;\nqubit[4] q;\nx q[0];\nry(0.7) q[3];\ncx q[0], q[3];\ncx q[3], q[1];\nh q[2];\ncx q[2], q[0];"
+    qc = OpenQASM3Parser().parse(qasm)
+    sim = Simulator()
+    ideal = np.abs(sim.simulate(qc)[0]) ** 2
+    for restore in (False, True):
+        tr = Transpiler(DeviceBackend.fake_5q_device().to_target_architecture(), strategy="sabre", restore_mapping=restore)
+        routed = tr.transpile(qc)
+        assert any(op["name"] == "swap" for op in routed.operations)
+        phys = np.abs(sim.simulate(routed)[0]) ** 2
+        logical = _marginalize_to_logical(phys, tr.last_final_layout, routed.num_qubits, qc.num_qubits)
+        assert np.allclose(logical, ideal, atol=1e-12)

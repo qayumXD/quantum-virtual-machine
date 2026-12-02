@@ -19,6 +19,7 @@ const SESSION_SAVED_KEY = "qvm_session_saved_usd_v1";
 const state = {
   mode: "studio",
   distTab: "probs",
+  regTab: "logical",
   circTab: "physical",
   docTab: "guides",
   exportTab: "qasm2",
@@ -33,6 +34,9 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+// Opt-in "realistic noise" profile used by the ideal → noisy step (drift-aware 5Q device).
+const REALISTIC_NOISE = { device: "fake_5q_drifting", engine: "density_matrix", maxDmQubits: 8 };
 
 function announce(text) {
   const el = $("aria-announcer");
@@ -197,6 +201,76 @@ function renderWarnings(warnings = []) {
     .join("");
 }
 
+function isIdentityRouting(data) {
+  if (!data) return true;
+  if (data.nqubits !== (data.logical_nqubits || data.nqubits)) return false;
+  return Object.entries(data.routing_layout || {}).every(([l, p]) => Number(l) === Number(p));
+}
+
+function setSegmented(attr, value) {
+  document.querySelectorAll(`[${attr}]`).forEach((b) => {
+    const a = b.getAttribute(attr) === value;
+    b.classList.toggle("is-active", a);
+    b.setAttribute("aria-pressed", String(a));
+  });
+}
+
+function syncRegisterToggle(data) {
+  // Sampled counts are keyed by classical bits (already logical); Physical only differs after routing.
+  const physicalDiffers = !isIdentityRouting(data);
+  const physBtn = document.querySelector("[data-reg-tab='physical']");
+  physBtn.disabled = state.distTab === "counts" || !physicalDiffers;
+  physBtn.title = state.distTab === "counts"
+    ? "Sampled counts are keyed by your classical bits"
+    : physicalDiffers
+      ? "Probabilities over every qubit of the hardware device"
+      : "Same as Logical: this run was not mapped onto extra device qubits";
+  if (physBtn.disabled && state.regTab === "physical") {
+    state.regTab = "logical";
+    setSegmented("data-reg-tab", "logical");
+  }
+}
+
+function renderNoiseMode(data) {
+  const badge = $("noise-mode-badge");
+  const noisy = Boolean(data.noise_summary);
+  const device = $("cfg-device").value;
+  const shown = state.distTab === "counts" ? `${data.counts ? "sampled" : "no"} shots` : "exact";
+  if (noisy) {
+    badge.className = "badge badge-warn";
+    badge.textContent = `Noisy · ${device || "custom channels"}`;
+    $("noise-step-text").textContent = device
+      ? `Noisy simulation on ${device} (calibration ${Number($("cfg-staleness").value).toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
+      : "Noisy simulation with your custom noise channels.";
+    $("btn-noise-step").textContent = "Back to ideal";
+  } else {
+    badge.className = "badge badge-success";
+    badge.textContent = `Ideal · ${shown}`;
+    $("noise-step-text").textContent =
+      `Ideal simulation: no hardware noise. See what a calibration-drifting 5-qubit device (${REALISTIC_NOISE.device}) does to this circuit.`;
+    $("btn-noise-step").textContent = "Add realistic noise";
+  }
+  $("btn-noise-step").dataset.target = noisy ? "ideal" : "noisy";
+  $("noise-step-row").classList.remove("is-hidden");
+}
+
+function applyNoiseStep(target) {
+  if (target === "noisy") {
+    const n = Number(state.lastRun?.logical_nqubits || estimateQubitAndGateCounts($("circuit-editor").value).qubits) || 0;
+    $("cfg-device").value = REALISTIC_NOISE.device;
+    if (n > 0 && n <= REALISTIC_NOISE.maxDmQubits) $("cfg-engine").value = REALISTIC_NOISE.engine;
+    $("cfg-transpile").checked = true;
+    addLog(`Added realistic noise: ${REALISTIC_NOISE.device} on ${$("cfg-engine").value}.`, "info");
+  } else {
+    $("cfg-device").value = "";
+    $("cfg-engine").value = "statevector";
+    ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
+    addLog("Switched back to the ideal (noiseless) simulation.", "info");
+  }
+  renderActiveTopologyGraph();
+  handleRun();
+}
+
 function renderStudioResults() {
   const data = state.lastRun;
   if (!data) return;
@@ -204,8 +278,13 @@ function renderStudioResults() {
   renderWarnings(data.warnings || []);
 
   // KPI 1: ESP
-  $("kpi-esp").textContent = data.esp_estimate != null ? `${(data.esp_estimate * 100).toFixed(1)}%` : "Ideal";
-  $("kpi-esp-sub").textContent = `${data.execution_time_ms.toFixed(1)} ms · ${$("cfg-engine").value}`;
+  if (data.esp_estimate != null) {
+    $("kpi-esp").textContent = `${(data.esp_estimate * 100).toFixed(1)}%`;
+    $("kpi-esp-sub").textContent = `${data.execution_time_ms.toFixed(1)} ms · ${$("cfg-engine").value}`;
+  } else {
+    $("kpi-esp").textContent = "N/A";
+    $("kpi-esp-sub").textContent = "Ideal · no noise model";
+  }
 
   // KPI 2: Expectation
   if (data.mitigated_expectation != null) {
@@ -233,11 +312,13 @@ function renderStudioResults() {
   const vendorRow = data.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) || data.cost_analysis?.vendors?.[0];
   if (vendorRow) {
     $("kpi-cost").textContent = formatUsd(vendorRow.cost_usd);
-    $("kpi-cost-sub").textContent = `${vendorRow.device} equiv. (Local: $0)`;
+    $("kpi-cost-sub").textContent = `If run on ${vendorRow.device}`;
   }
 
-  // Distribution chart
-  renderDistributionChart($("dist-chart-container"), data, state.distTab);
+  // Distribution chart (logical register by default; routing undone)
+  syncRegisterToggle(data);
+  renderDistributionChart($("dist-chart-container"), data, state.distTab, state.regTab);
+  renderNoiseMode(data);
 
   // Classical memory bar
   const memEntries = Object.entries(data.classical_memory || {});
@@ -516,9 +597,24 @@ async function init() {
         b.classList.toggle("is-active", a);
         b.setAttribute("aria-pressed", String(a));
       });
-      renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab);
+      if (state.lastRun) {
+        syncRegisterToggle(state.lastRun);
+        renderNoiseMode(state.lastRun);
+      }
+      renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab, state.regTab);
     });
   });
+
+  document.querySelectorAll("[data-reg-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      state.regTab = btn.dataset.regTab;
+      setSegmented("data-reg-tab", state.regTab);
+      renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab, state.regTab);
+    });
+  });
+
+  $("btn-noise-step").addEventListener("click", () => applyNoiseStep($("btn-noise-step").dataset.target));
 
   document.querySelectorAll("[data-circ-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {

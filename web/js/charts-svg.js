@@ -2,7 +2,15 @@
 
 import { escapeHtml } from "./api.js";
 
-export function renderDistributionChart(container, runData, mode = "probs") {
+// States below this share are grouped into one "+N other states" note instead of near-zero bars.
+const TAIL_THRESHOLD = 0.005;
+const MAX_BARS = 16;
+
+/**
+ * @param {"probs"|"counts"} mode
+ * @param {"logical"|"physical"} register  logical = routing undone onto the circuit's own qubits.
+ */
+export function renderDistributionChart(container, runData, mode = "probs", register = "logical") {
   if (!runData) {
     container.innerHTML = `<div class="empty-state">Click <strong>Run Simulation</strong> to view state probabilities and sampled shot counts.</div>`;
     return;
@@ -24,25 +32,32 @@ export function renderDistributionChart(container, runData, mode = "probs") {
         val: Number(cnt),
         pct: (Number(cnt) / total) * 100,
       }))
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 16);
+      .sort((a, b) => b.val - a.val);
   } else {
-    const probs = runData.probabilities || [];
+    const logical = runData.logical_probabilities || [];
+    const useLogical = register === "logical" && logical.length > 0;
+    const probs = useLogical ? logical : runData.probabilities || [];
     if (!probs.length) {
       container.innerHTML = `<div class="empty-state">Full analytical statevector omitted for &gt;14Q MPS. Switch to <strong>Sampled Counts</strong>.</div>`;
       return;
     }
-    const n = runData.nqubits || Math.round(Math.log2(probs.length));
+    const n = Math.round(Math.log2(probs.length)) || 1;
     items = probs
       .map((p, idx) => ({
         label: `|${idx.toString(2).padStart(n, "0")}⟩`,
         val: Number(p),
         pct: Number(p) * 100,
       }))
-      .filter((x) => x.val > 1e-4)
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 16);
+      .filter((x) => x.val > 1e-12)
+      .sort((a, b) => b.val - a.val);
   }
+
+  // Tail collapse: keep the readable head, summarise the rest honestly.
+  const totalVal = items.reduce((a, x) => a + x.val, 0) || 1;
+  const head = items.filter((x, i) => i < MAX_BARS && x.val / totalVal >= TAIL_THRESHOLD);
+  const tail = items.slice(head.length);
+  const tailPct = (tail.reduce((a, x) => a + x.val, 0) / totalVal) * 100;
+  items = head.length ? head : items.slice(0, 1);
 
   if (!items.length) {
     container.innerHTML = `<div class="empty-state">No non-zero states to render.</div>`;
@@ -94,7 +109,10 @@ export function renderDistributionChart(container, runData, mode = "probs") {
   });
 
   svg += `</svg>`;
-  container.innerHTML = svg;
+  const tailNote = tail.length
+    ? `<p class="dist-tail-note">+${tail.length} other state${tail.length === 1 ? "" : "s"} below ${(TAIL_THRESHOLD * 100).toFixed(1)}% each (${tailPct.toFixed(1)}% total)</p>`
+    : "";
+  container.innerHTML = svg + tailNote;
 }
 
 export function renderZneCurveSvg(container, zneDetails) {

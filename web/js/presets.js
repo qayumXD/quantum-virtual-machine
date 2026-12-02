@@ -4,8 +4,9 @@ export const PRESETS = [
   {
     id: "bell",
     label: "Bell State (2Q Entanglement)",
-    engine: "density_matrix",
-    device: "fake_5q_drifting",
+    // Landing default is ideal + logical (exact 50/50); realistic noise is an explicit opt-in.
+    engine: "statevector",
+    device: "",
     routing: "risk_fsabre",
     shots: 1000,
     pauli: '{"ZZ": 1.0}',

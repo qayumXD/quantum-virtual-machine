@@ -66,17 +66,32 @@ export function renderCircuitSvg(container, ops, numQubits, options = {}) {
     for (const [l, p] of Object.entries(layout)) {
       physToLog[Number(p)] = Number(l);
     }
+  } else if (highlightRouting) {
+    for (let q = 0; q < numQubits; q++) physToLog[q] = q; // unrouted run: physical == logical
   }
+  // Wires that carry at least one operation (idle device qubits are dimmed in the physical view)
+  const busy = new Set(placed.flatMap((it) => it.qs));
 
-  let svg = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Quantum circuit diagram with ${numQubits} qubits and ${placed.length} operations">`;
+  let svg = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Quantum circuit diagram with ${numQubits} ${highlightRouting ? "physical" : "logical"} qubits and ${placed.length} operations">`;
 
-  // Qubit wires and labels
+  // Qubit wires and labels: physical view names every wire P<n> and tags the logical qubit it carries;
+  // logical view uses q[i]. Never mix the two schemes on one diagram.
   for (let q = 0; q < numQubits; q++) {
     const y = padT + q * rowH + rowH / 2;
-    const mappedLog = physToLog[q];
-    const label = mappedLog !== undefined ? `P${q}←q${mappedLog}` : `q[${q}]`;
-    svg += `<text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11">${escapeHtml(label)}</text>`;
-    svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--border-control)" stroke-width="1.4" />`;
+    if (highlightRouting) {
+      const mappedLog = physToLog[q];
+      const idle = mappedLog === undefined && !busy.has(q);
+      const opacity = idle ? 0.45 : 1;
+      const labelY = mappedLog !== undefined ? y - 1 : y + 4;
+      svg += `<text x="${padL - 10}" y="${labelY}" text-anchor="end" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="11" font-weight="600" opacity="${opacity}">P${q}</text>`;
+      if (mappedLog !== undefined) {
+        svg += `<text x="${padL - 10}" y="${y + 11}" text-anchor="end" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="9.5">· q${mappedLog}</text>`;
+      }
+      svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--border-control)" stroke-width="1.4" opacity="${opacity}"${idle ? ' stroke-dasharray="2 4"' : ""} />`;
+    } else {
+      svg += `<text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11">q[${q}]</text>`;
+      svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--border-control)" stroke-width="1.4" />`;
+    }
   }
 
   // Operations

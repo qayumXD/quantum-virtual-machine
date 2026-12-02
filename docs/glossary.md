@@ -29,7 +29,7 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 
 ### 4. OLS Variance Amplification & Estimated Success Probability (ESP)
 - **Domain:** Quantum / Numerical
-- **Plain-English Definition:** ESP estimates circuit reliability by multiplying gate/readout survival probabilities; OLS variance amplification ($\Gamma = \sum w_j^2$) measures how much extrapolation magnifies finite-shot noise variance at zero noise, revealing when ZNE helps versus harms accuracy.
+- **Plain-English Definition:** ESP estimates circuit reliability by multiplying gate/readout survival probabilities under a noise model (ideal, noiseless runs report no ESP: the UI shows "N/A · ideal"); OLS variance amplification ($\Gamma = \sum w_j^2$) measures how much extrapolation magnifies finite-shot noise variance at zero noise, revealing when ZNE helps versus harms accuracy.
 - **Where in QVM:** `src/qvm/mitigation.py` (`ols_extrapolation_weights`, `variance_amplification`, `neyman_shot_allocation`), `src/qvm/preflight.py` (`estimate_esp`, `evaluate_zne_help_vs_harm`)
 - **Related Terms:** Zero-Noise Extrapolation (ZNE), Calibration Drift
 - **Reference:** [Mitiq Zero-Noise Extrapolation Guide](https://mitiq.readthedocs.io/en/stable/guide/zne.html)
@@ -75,6 +75,13 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `src/qvm/cost.py`, `src/qvm/pricing_catalog.json`
 - **Related Terms:** OLS Variance Amplification & ESP, Qubit Routing (`SABRE` & `Risk-FSABRE`)
 - **Reference:** [AWS Braket Pricing](https://aws.amazon.com/braket/pricing/)
+
+### 11. Logical-Register Marginalization (Physical → Logical Probabilities)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** After routing, a circuit's qubits live on arbitrary device qubits (e.g. logical `q1` on physical `P2`) and extra device qubits are idle. Marginalizing sums the $2^{N_{phys}}$ physical probabilities onto the $2^{N_{log}}$ logical outcomes using the final layout (logical → physical), tracing out unused qubits, so a routed Bell State still reads 50% |00⟩ / 50% |11⟩ (little-endian, qubit 0 = rightmost bit).
+- **Where in QVM:** `api/app.py` (`_marginalize_to_logical`, `RunResponse.logical_probabilities`), `web/js/charts-svg.js` (Logical / Physical register toggle), `src/qvm/transpiler.py` (`last_final_layout`)
+- **Related Terms:** Qubit Routing (`SABRE` & `Risk-FSABRE`), Statevector Simulation, Density Matrix & Kraus Operators
+- **Reference:** [Nielsen & Chuang, Quantum Computation and Quantum Information, §2.4.3 (Reduced density operator / partial trace)](https://doi.org/10.1017/CBO9780511976667)
 
 ---
 

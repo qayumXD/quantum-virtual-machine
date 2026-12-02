@@ -111,6 +111,7 @@ class RunResponse(BaseModel):
     zne_details: Optional[dict] = None
     routing_layout: Optional[Dict[int, int]] = None
     esp_estimate: Optional[float] = None
+    logical_probabilities: List[float] = []
     help_vs_harm: Optional[dict] = None
     cost_analysis: Optional[dict] = None
     execution_time_ms: float = 0.0
@@ -628,7 +629,8 @@ def run(req: RunRequest):
                 noise_model,
                 active_qubits=list(routing_layout.values()) if routing_layout else None,
             )
-            if (noise_model is not None and noise_model.has_noise()) or req.transpile
+            # ESP is only meaningful under a noise model; ideal runs report None (UI: "N/A · ideal").
+            if noise_model is not None and noise_model.has_noise()
             else None
         )
 
@@ -706,6 +708,7 @@ def run(req: RunRequest):
         zne_details=zne_details,
         routing_layout=routing_layout,
         esp_estimate=esp_estimate,
+        logical_probabilities=_marginalize_to_logical(probs, routing_layout, qc.num_qubits, logical_nqubits),
         help_vs_harm=help_vs_harm,
         cost_analysis=cost_analysis,
         execution_time_ms=exec_ms,
@@ -734,6 +737,29 @@ def run(req: RunRequest):
             print(f"Supabase logging error: {e}")
 
     return response
+
+
+def _marginalize_to_logical(
+    probs: Any, layout: Optional[Dict[int, int]], n_phys: int, n_log: int
+) -> List[float]:
+    """Sum physical-register probabilities onto the logical register (little-endian, qubit 0 = LSB).
+
+    ``layout`` maps logical qubit -> physical qubit after routing; physical qubits outside it
+    (ancillas / unused device qubits) are traced out. Without routing, physical == logical.
+    """
+    p = np.asarray(probs, dtype=float)
+    if p.size == 0 or n_log <= 0:
+        return []
+    if not layout or n_phys == n_log and all(int(k) == int(v) for k, v in layout.items()):
+        return list(map(float, p))
+    out = np.zeros(2 ** n_log, dtype=float)
+    pairs = [(int(lq), int(pq)) for lq, pq in layout.items()]
+    idx = np.arange(p.size)
+    log_idx = np.zeros(p.size, dtype=np.int64)
+    for lq, pq in pairs:
+        log_idx |= ((idx >> pq) & 1) << lq
+    np.add.at(out, log_idx, p)
+    return list(map(float, out))
 
 
 def _resolve_device_and_noise(req: RunRequest, num_qubits: int) -> Tuple[Optional[DeviceBackend], Optional[NoiseModel]]:

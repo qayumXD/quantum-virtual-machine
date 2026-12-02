@@ -308,10 +308,19 @@
           <!-- Dual Probabilities & Sampled Counts Chart -->
           <div class="panel">
             <div class="panel-bar">
-              <h2 class="panel-heading">Quantum State &amp; Measurement Distribution</h2>
-              <div class="segmented" role="group" aria-label="Distribution view">
-                <button type="button" class="seg-btn is-active" data-dist-tab="probs" aria-pressed="true">Analytical Probs</button>
-                <button type="button" class="seg-btn" data-dist-tab="counts" aria-pressed="false">Sampled Counts</button>
+              <div class="panel-bar-left">
+                <h2 class="panel-heading">Quantum State &amp; Measurement Distribution</h2>
+                <span id="noise-mode-badge" class="badge badge-neutral">Not run yet</span>
+              </div>
+              <div class="panel-bar-right">
+                <div class="segmented" role="group" aria-label="Qubit register">
+                  <button type="button" class="seg-btn is-active" data-reg-tab="logical" aria-pressed="true" title="Probabilities over your circuit's qubits (routing undone)">Logical</button>
+                  <button type="button" class="seg-btn" data-reg-tab="physical" aria-pressed="false" title="Probabilities over every qubit of the hardware device">Physical</button>
+                </div>
+                <div class="segmented" role="group" aria-label="Distribution view">
+                  <button type="button" class="seg-btn is-active" data-dist-tab="probs" aria-pressed="true">Analytical Probs</button>
+                  <button type="button" class="seg-btn" data-dist-tab="counts" aria-pressed="false">Sampled Counts</button>
+                </div>
               </div>
             </div>
             <div class="panel-content">
@@ -319,6 +328,10 @@
                 <div class="empty-state">Click <strong>Run Simulation</strong> to inspect exact pre-measurement probabilities and shot counts.</div>
               </div>
               <div id="classical-memory-box" class="memory-bar is-hidden"></div>
+              <div id="noise-step-row" class="noise-step-row is-hidden">
+                <p id="noise-step-text" class="noise-step-text"></p>
+                <button type="button" id="btn-noise-step" class="btn btn-accent-outline btn-sm">Add realistic noise</button>
+              </div>
             </div>
           </div>
 
