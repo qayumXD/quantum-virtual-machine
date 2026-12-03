@@ -128,6 +128,7 @@ class PreFlightRequest(BaseModel):
     risk_kappa: float = Field(2.0, ge=0.0, le=10.0)
     staleness_hours: float = Field(1.0, ge=0.0, le=168.0)
     drift_draws: int = Field(30, ge=5, le=200)
+    drift_mode: Literal["auto", "analytical", "dm"] = "auto"
     expectation_pauli: Optional[Dict[str, float]] = None
     degraded_edge: Optional[List[int]] = None
     degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0)
@@ -387,6 +388,7 @@ def preflight(req: PreFlightRequest):
             risk_kappa=req.risk_kappa,
             staleness_hours=req.staleness_hours,
             drift_draws=req.drift_draws,
+            drift_mode=req.drift_mode,
             degraded_edge=deg_edge,
             degraded_error=req.degraded_error,
             seed=req.seed,

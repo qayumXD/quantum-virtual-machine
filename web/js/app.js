@@ -30,6 +30,8 @@ const state = {
   lastPreflight: null,
   errorLine: null,
   logs: [],
+  runAbort: null,
+  preflightAbort: null,
   sessionSavedUsd: Number(sessionStorage.getItem(SESSION_SAVED_KEY) || "0") || 0,
 };
 
@@ -457,23 +459,36 @@ function renderPreflightResults() {
 
 async function handleRun() {
   clearParseError();
+  if (state.runAbort) state.runAbort.abort();
+  const controller = new AbortController();
+  state.runAbort = controller;
+
+  const tStart = performance.now();
   $("btn-run").disabled = true;
-  $("btn-run-label").textContent = "Simulating...";
+  $("btn-run-cancel").classList.remove("is-hidden");
+  $("btn-run-label").textContent = "Simulating…";
+  const timerId = window.setInterval(() => {
+    const secs = ((performance.now() - tStart) / 1000).toFixed(1);
+    $("btn-run-label").textContent = `Simulating… ${secs}s`;
+  }, 200);
 
   let payload;
   try {
     payload = buildRunPayload();
   } catch (err) {
+    window.clearInterval(timerId);
+    state.runAbort = null;
     showParseError(err);
     addLog(`Input error: ${err.message}`, "error");
     $("btn-run").disabled = false;
+    $("btn-run-cancel").classList.add("is-hidden");
     $("btn-run-label").textContent = "Run Simulation";
     return;
   }
 
   addLog(`Running ${payload.engine} (${payload.shots} shots, device=${payload.device_backend || "ideal"})...`);
   try {
-    const data = await api.run(payload);
+    const data = await api.run(payload, { signal: controller.signal });
     data._params = {
       device: payload.device_backend || "",
       stalenessHours: Number(payload.staleness_hours),
@@ -496,14 +511,22 @@ async function handleRun() {
     });
 
     renderStudioResults();
-    addLog(`Simulation finished in ${data.execution_time_ms}ms (equiv. QPU cost ${formatUsd(savedUsd)} saved locally).`, "success");
+    addLog(`Simulation finished in ${data.execution_time_ms}ms (equiv. QPU cost ${formatUsd(savedUsd)}).`, "success");
     announce(`Simulation complete in ${data.execution_time_ms} milliseconds.`);
   } catch (err) {
-    showParseError(err);
-    addLog(`Simulation failed: ${err.message}`, "error");
-    announce(`Simulation failed: ${err.message}`);
+    if (err.aborted) {
+      addLog("Simulation cancelled by user.", "info");
+      announce("Simulation cancelled.");
+    } else {
+      showParseError(err);
+      addLog(`Simulation failed: ${err.message}`, "error");
+      announce(`Simulation failed: ${err.message}`);
+    }
   } finally {
+    window.clearInterval(timerId);
+    if (state.runAbort === controller) state.runAbort = null;
     $("btn-run").disabled = false;
+    $("btn-run-cancel").classList.add("is-hidden");
     $("btn-run-label").textContent = "Run Simulation";
   }
 }
@@ -511,8 +534,27 @@ async function handleRun() {
 async function handlePreflight() {
   clearParseError();
   setMode("preflight");
+  if (state.preflightAbort) state.preflightAbort.abort();
+  const controller = new AbortController();
+  state.preflightAbort = controller;
+
+  const deepDrift = Boolean($("cfg-deep-drift")?.checked);
+  const tStart = performance.now();
   $("btn-preflight").disabled = true;
-  $("btn-preflight-label").textContent = "Running Pre-Flight...";
+  if ($("btn-preflight-inline")) $("btn-preflight-inline").disabled = true;
+  $("btn-preflight-label").textContent = "Running Pre-Flight…";
+  $("preflight-progress-row").classList.remove("is-hidden");
+  $("pf-progress-text").textContent = deepDrift
+    ? "Running deep 7Q DM drift benchmark… 0.0s"
+    : "Benchmarking topologies & drift tails… 0.0s";
+
+  const timerId = window.setInterval(() => {
+    const secs = ((performance.now() - tStart) / 1000).toFixed(1);
+    $("btn-preflight-label").textContent = `Pre-Flight… ${secs}s`;
+    $("pf-progress-text").textContent = deepDrift
+      ? `Running deep 7Q DM drift benchmark… ${secs}s`
+      : `Benchmarking topologies & drift tails… ${secs}s`;
+  }, 200);
 
   let payload;
   try {
@@ -527,34 +569,48 @@ async function handlePreflight() {
       total_shots: Math.max(10, Number($("cfg-shots").value) || 1500),
       risk_kappa: Number($("cfg-kappa").value),
       staleness_hours: Number($("cfg-staleness").value),
-      drift_draws: 30,
+      drift_draws: deepDrift ? 30 : 25,
+      drift_mode: deepDrift ? "dm" : "auto",
       expectation_pauli: pauli,
       degraded_edge: degEdge,
       degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
-      vqa_evals_reference: Math.max(1, Number($("cfg-vqa-evals").value) || 100),
+      vqa_evals_reference: Math.max(1, Number($("cfg-vqa-evals").value) || 1),
       seed: $("cfg-seed").value.trim() ? Number($("cfg-seed").value) : 42,
     };
   } catch (err) {
+    window.clearInterval(timerId);
+    state.preflightAbort = null;
     showParseError(err);
     addLog(`Pre-Flight input error: ${err.message}`, "error");
     $("btn-preflight").disabled = false;
+    if ($("btn-preflight-inline")) $("btn-preflight-inline").disabled = false;
+    $("preflight-progress-row").classList.add("is-hidden");
     $("btn-preflight-label").textContent = "Pre-Flight & Cost Check";
     return;
   }
 
-  addLog(`Running Multi-Topology Pre-Flight & QPU Cost Check (${payload.total_shots} shots)...`);
+  addLog(`Running Multi-Topology Pre-Flight & QPU Cost Check (${payload.total_shots} shots, mode=${payload.drift_mode})...`);
   try {
-    const report = await api.preflight(payload);
+    const report = await api.preflight(payload, { signal: controller.signal });
     state.lastPreflight = report;
     renderPreflightResults();
     addLog(`Pre-Flight complete in ${report.execution_time_ms}ms: ${report.summary}`, "success");
     announce(`Pre-flight complete. ${report.summary}`);
   } catch (err) {
-    showParseError(err);
-    addLog(`Pre-Flight failed: ${err.message}`, "error");
-    announce(`Pre-flight failed: ${err.message}`);
+    if (err.aborted) {
+      addLog("Pre-Flight check cancelled by user.", "info");
+      announce("Pre-flight check cancelled.");
+    } else {
+      showParseError(err);
+      addLog(`Pre-Flight failed: ${err.message}`, "error");
+      announce(`Pre-flight failed: ${err.message}`);
+    }
   } finally {
+    window.clearInterval(timerId);
+    if (state.preflightAbort === controller) state.preflightAbort = null;
     $("btn-preflight").disabled = false;
+    if ($("btn-preflight-inline")) $("btn-preflight-inline").disabled = false;
+    $("preflight-progress-row").classList.add("is-hidden");
     $("btn-preflight-label").textContent = "Pre-Flight & Cost Check";
   }
 }
@@ -811,16 +867,40 @@ async function init() {
   // Action buttons
   $("btn-run").addEventListener("click", handleRun);
   $("btn-preflight").addEventListener("click", handlePreflight);
+  $("btn-preflight-inline")?.addEventListener("click", handlePreflight);
+  $("btn-run-cancel")?.addEventListener("click", () => {
+    if (state.runAbort) state.runAbort.abort();
+  });
+  $("btn-preflight-cancel")?.addEventListener("click", () => {
+    if (state.preflightAbort) state.preflightAbort.abort();
+  });
   $("btn-apply-recommended").addEventListener("click", () => {
     if (!state.lastPreflight) return;
     const rec = state.lastPreflight.recommended_topology;
-    const opt = [...$("cfg-device").options].find((o) => o.value === rec);
-    if (opt) $("cfg-device").value = rec;
+    const devMatch = state.devices.find((d) => d.id === rec || d.name === rec);
+    const devId = devMatch ? devMatch.id : rec;
+    const opt = [...$("cfg-device").options].find((o) => o.value === devId);
+    const recRow = state.lastPreflight.topologies?.find((r) => r.topology === rec);
+    const nQ = Number(recRow?.num_qubits || estimateQubitAndGateCounts($("circuit-editor").value).qubits || 2);
+    const dynamic = isDynamicCircuit(state.lastRun);
+
+    if (opt) {
+      $("cfg-device").value = devId;
+      $("cfg-engine").value = !dynamic && nQ <= REALISTIC_NOISE.maxDmQubits ? "density_matrix" : "statevector";
+      $("cfg-transpile").checked = true;
+      state.circTab = "physical";
+      setSegmented("data-circ-tab", "physical");
+    } else {
+      addLog(`Recommended analytical topology '${rec}' is larger than built-in noisy profiles; keeping current device.`, "info");
+    }
     $("cfg-routing").value = "risk_fsabre";
-    $("cfg-transpile").checked = true;
-    $("cfg-zne").checked = Boolean(state.lastPreflight.help_vs_harm?.zne_helps);
+    const zneHelps = Boolean(state.lastPreflight.help_vs_harm?.zne_helps);
+    $("cfg-zne").checked = zneHelps;
     $("cfg-neyman").checked = true;
-    addLog(`Applied recommended config: device=${rec}, routing=risk_fsabre, ZNE=${$("cfg-zne").checked}.`, "success");
+    addLog(
+      `Applied recommended config: device=${opt ? devId : "unchanged"}, engine=${$("cfg-engine").value}, routing=risk_fsabre, ZNE=${zneHelps ? "ON (helps MSE)" : "OFF (blocked to prevent variance harm)"}.`,
+      "success"
+    );
     setMode("studio");
     handleRun();
   });
@@ -856,17 +936,55 @@ async function init() {
     }
   });
 
-  // Bootstrap live backend health, devices, and docs
-  try {
-    const h = await api.health();
-    $("health-dot").className = "status-dot";
-    $("health-text").textContent = `Online · v${h.version || "0.5.1"}`;
-    $("app-version-pill").textContent = `v${h.version || "0.5.1"}`;
-  } catch (err) {
-    $("health-dot").className = "status-dot is-error";
-    $("health-text").textContent = "API Offline";
-    addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
-  }
+  // Bootstrap live backend health (with calm cold-start notice if >2s), devices, and docs
+  const connectBackend = async () => {
+    const t0 = performance.now();
+    const coldBanner = $("cold-start-banner");
+    const coldText = $("cold-start-text");
+    const coldDot = $("cold-start-dot");
+    const retryBtn = $("btn-health-retry");
+    retryBtn.classList.add("is-hidden");
+    coldDot.className = "status-dot is-pending";
+    $("health-dot").className = "status-dot is-pending";
+    $("health-text").textContent = "Connecting…";
+
+    const slowTimer = window.setInterval(() => {
+      const secs = Math.floor((performance.now() - t0) / 1000);
+      if (secs >= 2) {
+        coldBanner.classList.remove("is-hidden");
+        coldText.textContent = `Waking hosted QVM API container… (${secs}s — free-tier cold starts typically take 15–40s)`;
+        $("health-text").textContent = `Waking API… ${secs}s`;
+      }
+    }, 500);
+
+    try {
+      const h = await api.health();
+      window.clearInterval(slowTimer);
+      coldBanner.classList.add("is-hidden");
+      $("health-dot").className = "status-dot";
+      $("health-text").textContent = `Online · v${h.version || "0.5.1"}`;
+      $("app-version-pill").textContent = `v${h.version || "0.5.1"}`;
+      return true;
+    } catch (err) {
+      window.clearInterval(slowTimer);
+      $("health-dot").className = "status-dot is-error";
+      $("health-text").textContent = "API Offline";
+      coldDot.className = "status-dot is-error";
+      coldText.textContent = `Could not reach QVM API (${API_BASE}). Verify the server is running or retry.`;
+      retryBtn.classList.remove("is-hidden");
+      coldBanner.classList.remove("is-hidden");
+      addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
+      return false;
+    }
+  };
+
+  $("btn-health-retry")?.addEventListener("click", async () => {
+    if (await connectBackend()) {
+      handleRun();
+    }
+  });
+
+  await connectBackend();
 
   try {
     const devRes = await api.devices();

@@ -123,9 +123,13 @@ body {
 }
 
 .action-bar {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.action-bar .btn-grow {
+  flex: 1 1 150px;
 }
 
 /* Mode 3 Docs & History Grid */

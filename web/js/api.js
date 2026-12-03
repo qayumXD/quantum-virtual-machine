@@ -18,7 +18,17 @@ export const API_BASE = resolveApiBase();
 
 async function requestJson(path, options = {}) {
   const url = `${API_BASE}${path}`;
-  const res = await fetch(url, options);
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (netErr) {
+    if (netErr && netErr.name === "AbortError") {
+      const abortErr = new Error("Request cancelled.");
+      abortErr.aborted = true;
+      throw abortErr;
+    }
+    throw netErr;
+  }
   let data = null;
   try {
     data = await res.json();
@@ -49,23 +59,25 @@ async function requestJson(path, options = {}) {
 }
 
 export const api = {
-  health: () => requestJson("/health"),
+  health: ({ signal } = {}) => requestJson("/health", signal ? { signal } : {}),
   devices: () => requestJson("/api/devices"),
   pricing: () => requestJson("/api/pricing"),
   listDocs: () => requestJson("/api/docs"),
   getDoc: (slug) => requestJson(`/api/docs/${encodeURIComponent(slug)}`),
   history: (limit = 30) => requestJson(`/history?limit=${limit}`),
-  run: (payload) =>
+  run: (payload, { signal } = {}) =>
     requestJson("/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
     }),
-  preflight: (payload) =>
+  preflight: (payload, { signal } = {}) =>
     requestJson("/preflight", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
     }),
 };
 

@@ -63,6 +63,15 @@
 
   <!-- Main Workspace -->
   <main id="main-content" class="app-main">
+    <!-- Calm cold-start / connectivity banner (shown only when /health takes >2s or fails) -->
+    <div id="cold-start-banner" class="cold-start-banner is-hidden" role="status" aria-live="polite">
+      <div class="cold-start-body">
+        <span class="status-dot is-pending" id="cold-start-dot" aria-hidden="true"></span>
+        <span id="cold-start-text">Connecting to QVM API…</span>
+      </div>
+      <button type="button" id="btn-health-retry" class="btn btn-secondary btn-sm is-hidden">Retry Connection</button>
+    </div>
+
     <!-- ==================== MODE 1 & 2 SHARED WORKBENCH SHELL ==================== -->
     <section id="view-workbench" class="workbench-grid" aria-label="Quantum Workbench">
       <!-- LEFT COLUMN: Editor + Config Controls -->
@@ -109,6 +118,9 @@
           </button>
           <button type="button" id="btn-preflight" class="btn btn-accent-outline btn-grow">
             <span id="btn-preflight-label">Pre-Flight &amp; Cost Check</span>
+          </button>
+          <button type="button" id="btn-run-cancel" class="btn btn-secondary is-hidden" title="Cancel active simulation">
+            Cancel
           </button>
         </div>
 
@@ -371,12 +383,27 @@
           <!-- Go/No-Go Banner -->
           <div id="preflight-banner" class="panel preflight-banner">
             <div class="preflight-banner-main">
-              <div>
-                <div class="kpi-label">Pre-Flight QPU Gatekeeper Verdict</div>
+              <div class="pf-banner-copy">
+                <div class="pf-verdict-row">
+                  <span class="kpi-label">Pre-Flight QPU Gatekeeper Verdict</span>
+                  <span id="pf-verdict-pill" class="badge badge-neutral">Not run</span>
+                </div>
                 <h2 id="pf-summary-title" class="pf-title">Run Pre-Flight Check to benchmark topologies &amp; cloud QPU spend</h2>
                 <p id="pf-summary-sub" class="muted-text">Evaluates Hop-SABRE vs. Risk-FSABRE calibration-drift tail fidelity (p5), ZNE Help-vs-Harm shot break-even, and deterministic multi-vendor QPU costs locally.</p>
               </div>
-              <button type="button" id="btn-apply-recommended" class="btn btn-primary is-hidden">Apply Recommended Config</button>
+              <div class="pf-banner-actions">
+                <button type="button" id="btn-preflight-inline" class="btn btn-primary">Run Pre-Flight Check</button>
+                <button type="button" id="btn-apply-recommended" class="btn btn-primary is-hidden">Apply Recommended Config</button>
+                <label class="checkbox-label pf-deep-toggle" for="cfg-deep-drift" title="Run full 7-qubit density-matrix drift draws (slower on hosted CPUs; baseline 7Q DM verification always runs)">
+                  <input id="cfg-deep-drift" type="checkbox" />
+                  <span>Deep 7Q DM Drift</span>
+                </label>
+              </div>
+            </div>
+            <div id="preflight-progress-row" class="pf-progress-row is-hidden" role="status" aria-live="polite">
+              <span class="pf-spinner" aria-hidden="true"></span>
+              <span id="pf-progress-text" class="mono">Benchmarking topologies… 0.0s</span>
+              <button type="button" id="btn-preflight-cancel" class="btn btn-secondary btn-sm">Cancel</button>
             </div>
           </div>
 

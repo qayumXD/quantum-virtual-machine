@@ -68,3 +68,21 @@ def test_run_preflight_advisor_multi_topology_and_fault_injection():
     assert report["recommended_topology"] in {t["topology"] for t in report["topologies"]}
     drifting = next(t for t in report["topologies"] if t["topology"] == "fake_5q_drifting")
     assert drifting["drift_risk_p5"] >= drifting["drift_hop_p5"]
+
+
+def test_preflight_auto_drift_mode_uses_dm_for_5q_and_calibrated_esp_for_7q():
+    """Auto drift mode keeps exact DM baseline on 7Q while avoiding 90 heavy 7Q DM drift draws."""
+    qc = QuantumCircuit(2)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+
+    rep_auto = run_preflight_advisor(qc, drift_draws=10, drift_mode="auto", seed=7)
+    assert rep_auto["drift_mode"] == "auto"
+    row_5q = next(t for t in rep_auto["topologies"] if t["topology"] == "fake_5q_drifting")
+    row_7q = next(t for t in rep_auto["topologies"] if t["topology"] == "fake_7q_hetero")
+    assert row_5q["dm_verified"] is True and row_5q["drift_method"] == "dm"
+    assert row_7q["dm_verified"] is True and row_7q["drift_method"] == "esp_calibrated"
+    assert 0.0 <= row_7q["drift_risk_p5"] <= 1.0
+
+    rep_ana = run_preflight_advisor(qc, drift_draws=10, drift_mode="analytical", seed=7)
+    assert all(t["drift_method"] == "esp_calibrated" for t in rep_ana["topologies"])

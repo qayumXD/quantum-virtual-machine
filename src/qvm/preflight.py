@@ -305,11 +305,22 @@ def run_preflight_advisor(
     staleness_hours: float = 1.0,
     zne_scales: Sequence[float] = (1.0, 2.0, 3.0),
     drift_draws: int = 30,
+    drift_mode: str = "auto",
     degraded_edge: Optional[Tuple[int, int]] = None,
     degraded_error: Optional[float] = None,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Run multi-topology Pre-Flight Viability + Calibration-Drift + ZNE Help-vs-Harm check."""
+    """Run multi-topology Pre-Flight Viability + Calibration-Drift + ZNE Help-vs-Harm check.
+
+    ``drift_mode`` controls the Monte Carlo drift loop (baseline exact DM verification still runs
+    for all non-dynamic topologies with ``n_phys <= 7``):
+      - ``"auto"`` (default): exact DM drift draws for ``n_phys <= 5``; DM-calibrated analytical
+        ESP drift draws for ``n_phys >= 6`` (avoids 90+ heavy 7Q density-matrix runs on hosted CPUs).
+      - ``"analytical"``: calibrated analytical ESP drift draws for every topology.
+      - ``"dm"``: exact DM drift draws for all ``n_phys <= 7`` topologies.
+    """
+    if drift_mode not in ("auto", "analytical", "dm"):
+        raise ValueError(f"Unsupported drift_mode '{drift_mode}'. Expected 'auto', 'analytical', or 'dm'.")
     if topologies is None:
         candidates = [
             DeviceBackend.fake_5q_device(),
@@ -423,22 +434,28 @@ def run_preflight_advisor(
                 )
 
         # Drift stress test
+        use_dm_drift = can_dm and (drift_mode == "dm" or (drift_mode == "auto" and n_phys <= 5))
+        cal_s = (dm_fid_sabre / esp_sabre) if (can_dm and dm_fid_sabre is not None and esp_sabre > 1e-9) else 1.0
+        cal_f = (dm_fid_fsabre / esp_fsabre) if (can_dm and dm_fid_fsabre is not None and esp_fsabre > 1e-9) else 1.0
+        cal_r = (dm_fid_risk / esp_risk) if (can_dm and dm_fid_risk is not None and esp_risk > 1e-9) else 1.0
+        drift_method = "dm" if use_dm_drift else ("esp_calibrated" if can_dm else "esp_analytical")
+
         n_draws = max(5, int(drift_draws))
         vals_s, vals_f, vals_r = [], [], []
         for _ in range(n_draws):
             drifted_nm, drawn_edges = dev.sample_drifted_noise_model(
                 rng, staleness_hours=staleness_hours
             )
-            if can_dm:
+            if use_dm_drift:
                 vals_s.append(_logical_state_fidelity(dm_sim.simulate_density_matrix(qc_sabre, drifted_nm), psi_ideal, lay_sabre, n_phys))
                 vals_f.append(_logical_state_fidelity(dm_sim.simulate_density_matrix(qc_fsabre, drifted_nm), psi_ideal, lay_fsabre, n_phys))
                 vals_r.append(_logical_state_fidelity(dm_sim.simulate_density_matrix(qc_risk, drifted_nm), psi_ideal, lay_risk, n_phys))
             else:
                 drifted_arch = copy.copy(arch)
                 drifted_arch.edge_errors = drawn_edges
-                vals_s.append(estimate_esp(qc_sabre, drifted_arch, drifted_nm, active_qubits=list(lay_sabre.values())))
-                vals_f.append(estimate_esp(qc_fsabre, drifted_arch, drifted_nm, active_qubits=list(lay_fsabre.values())))
-                vals_r.append(estimate_esp(qc_risk, drifted_arch, drifted_nm, active_qubits=list(lay_risk.values())))
+                vals_s.append(min(1.0, max(0.0, cal_s * estimate_esp(qc_sabre, drifted_arch, drifted_nm, active_qubits=list(lay_sabre.values())))))
+                vals_f.append(min(1.0, max(0.0, cal_f * estimate_esp(qc_fsabre, drifted_arch, drifted_nm, active_qubits=list(lay_fsabre.values())))))
+                vals_r.append(min(1.0, max(0.0, cal_r * estimate_esp(qc_risk, drifted_arch, drifted_nm, active_qubits=list(lay_risk.values())))))
 
         arr_s = np.asarray(vals_s, dtype=float)
         arr_f = np.asarray(vals_f, dtype=float)
@@ -474,6 +491,7 @@ def run_preflight_advisor(
                 "topology": dev.name,
                 "num_qubits": n_phys,
                 "dm_verified": bool(can_dm),
+                "drift_method": drift_method,
                 "cx_hop_sabre": cx_sabre,
                 "cx_risk_fsabre": cx_risk,
                 "esp_hop_sabre": float(esp_sabre),
@@ -513,6 +531,7 @@ def run_preflight_advisor(
     return {
         "topologies": results,
         "recommended_topology": best["topology"],
+        "drift_mode": drift_mode,
         "help_vs_harm": best["help_vs_harm"],
         "summary": (
             f"Best topology: {best['topology']} "

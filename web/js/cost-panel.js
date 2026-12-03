@@ -79,10 +79,16 @@ export function renderTopologyTable(tbodyEl, report) {
           : "badge-error";
       const deltaP5 = (row.drift_risk_p5 - row.drift_hop_p5) * 100;
       const deltaStr = `${deltaP5 >= 0 ? "+" : ""}${deltaP5.toFixed(1)}%`;
+      const driftNote =
+        row.drift_method === "dm"
+          ? "Exact DM baseline + exact DM drift draws"
+          : row.drift_method === "esp_calibrated"
+            ? "Exact DM baseline + DM-calibrated ESP drift draws"
+            : "Analytical ESP estimate (n > 7 or dynamic circuit)";
       const verifyBadge =
         row.dm_verified && row.dm_fidelity_risk_fsabre != null
-          ? `<span class="badge badge-success" title="Exact density-matrix fidelity verified">DM ${(row.dm_fidelity_risk_fsabre * 100).toFixed(1)}%</span>`
-          : `<span class="badge badge-info" title="Analytical ESP estimate (n > 7 or dynamic circuit)">ESP ${(row.esp_risk_fsabre * 100).toFixed(1)}%</span>`;
+          ? `<span class="badge badge-success" title="${escapeHtml(driftNote)}">DM ${(row.dm_fidelity_risk_fsabre * 100).toFixed(1)}%${row.drift_method === "esp_calibrated" ? " · cal-ESP" : ""}</span>`
+          : `<span class="badge badge-info" title="${escapeHtml(driftNote)}">ESP ${(row.esp_risk_fsabre * 100).toFixed(1)}%</span>`;
 
       return `
         <tr class="${isRec ? "is-recommended" : ""}">
