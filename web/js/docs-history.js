@@ -170,7 +170,7 @@ export async function renderHistoryView(readerTitleEl, readerBodyEl) {
             <th>Circuit</th>
             <th>Shots</th>
             <th>Runtime</th>
-            <th>QPU Equiv. Saved</th>
+            <th>Est. QPU Equiv.</th>
             <th>Store</th>
           </tr>
         </thead>

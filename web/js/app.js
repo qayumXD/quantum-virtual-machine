@@ -147,6 +147,7 @@ function buildRunPayload() {
     neyman_shots: $("cfg-neyman").checked,
     degraded_edge: degEdge,
     degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
+    vqa_evals_reference: Math.max(1, Number($("cfg-vqa-evals")?.value) || 1),
     include_plots: false,
   };
 }
@@ -441,10 +442,53 @@ function renderPreflightResults() {
   const report = state.lastPreflight;
   if (!report) return;
 
-  $("pf-summary-title").textContent = report.summary;
-  $("pf-summary-sub").textContent = `Recommended topology: ${report.recommended_topology} · Click "Apply Recommended Config" to sync Studio controls.`;
+  const bestRow =
+    report.topologies?.find((r) => r.topology === report.recommended_topology) ||
+    report.topologies?.[0];
+  const banner = $("preflight-banner");
+  const pill = $("pf-verdict-pill");
+  banner.classList.remove("verdict-go", "verdict-caution", "verdict-block");
+
+  const p5Pct = bestRow ? (bestRow.drift_risk_p5 * 100).toFixed(1) : "—";
+  const hvh = report.help_vs_harm;
+  const zneAction = hvh?.zne_helps
+    ? `Enable ZNE + Neyman (${Number(hvh.neyman_shot_savings_pct || 0).toFixed(0)}% shot savings)`
+    : hvh?.min_recommended_shots_neyman
+      ? `Block ZNE at ${Number(hvh.total_shots || 0).toLocaleString()} shots (break-even ≥ ${Number(hvh.min_recommended_shots_neyman).toLocaleString()} Neyman shots)`
+      : "Skip ZNE (raw equal-budget sampling wins)";
+
+  const selectedPid = $("cfg-provider").value;
+  const vendorRow =
+    report.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) ||
+    report.cost_analysis?.vendors?.[0];
+  const costNote = vendorRow
+    ? ` · Est. ${formatUsd(vendorRow.cost_usd)}/run on ${vendorRow.device}`
+    : "";
+
+  if (bestRow?.verdict === "RECOMMENDED") {
+    banner.classList.add("verdict-go");
+    pill.className = "badge badge-success";
+    pill.textContent = "GO · QPU Ready";
+    $("pf-summary-title").textContent = `GO on ${bestRow.topology} — ${p5Pct}% worst-case drift fidelity (p5)`;
+  } else if (bestRow?.verdict === "VIABLE") {
+    banner.classList.add("verdict-caution");
+    pill.className = "badge badge-warn";
+    pill.textContent = "CAUTION · Marginal";
+    $("pf-summary-title").textContent = `CAUTION on ${bestRow.topology} — ${p5Pct}% worst-case drift fidelity (p5)`;
+  } else {
+    banner.classList.add("verdict-block");
+    pill.className = "badge badge-error";
+    pill.textContent = "BLOCK · Debug Locally";
+    $("pf-summary-title").textContent = `BLOCK hardware run — best worst-case fidelity is ${p5Pct}% on ${bestRow?.topology || "all topologies"}`;
+  }
+
+  $("pf-summary-sub").textContent = `${zneAction}${costNote}.`;
   $("btn-apply-recommended").classList.remove("is-hidden");
-  $("pf-elapsed-tag").textContent = report.execution_time_ms ? `${report.execution_time_ms} ms` : "";
+  if ($("btn-preflight-inline")) {
+    $("btn-preflight-inline").textContent = "Re-run Pre-Flight";
+    $("btn-preflight-inline").className = "btn btn-secondary btn-sm";
+  }
+  $("pf-elapsed-tag").textContent = report.execution_time_ms ? `${report.execution_time_ms} ms · ${report.drift_mode || "auto"}` : "";
 
   renderTopologyTable($("pf-topo-tbody"), report);
   renderHelpVsHarmPanel($("hvh-panel-body"), $("hvh-verdict-badge"), report.help_vs_harm);
@@ -452,12 +496,12 @@ function renderPreflightResults() {
     $("cost-vendor-tbody"),
     $("cost-catalog-date"),
     report.cost_analysis,
-    $("cfg-provider").value
+    selectedPid
   );
   renderActiveTopologyGraph();
 }
 
-async function handleRun() {
+async function handleRun({ isAutoInit = false } = {}) {
   clearParseError();
   if (state.runAbort) state.runAbort.abort();
   const controller = new AbortController();
@@ -499,19 +543,25 @@ async function handleRun() {
     const selectedPid = $("cfg-provider").value;
     const vendorRow = data.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) || data.cost_analysis?.vendors?.[0];
     const savedUsd = vendorRow ? Number(vendorRow.cost_usd) : 0;
-    updateSessionSavings(savedUsd);
-
-    appendLocalHistory({
-      engine: payload.engine,
-      num_qubits: data.nqubits,
-      num_gates: data.transpiled_operations.length,
-      shots: payload.shots,
-      execution_time_ms: data.execution_time_ms,
-      saved_usd: savedUsd,
-    });
+    if (!isAutoInit) {
+      updateSessionSavings(savedUsd);
+      appendLocalHistory({
+        engine: payload.engine,
+        num_qubits: data.nqubits,
+        num_gates: data.transpiled_operations.length,
+        shots: payload.shots,
+        execution_time_ms: data.execution_time_ms,
+        saved_usd: savedUsd,
+      });
+    }
 
     renderStudioResults();
-    addLog(`Simulation finished in ${data.execution_time_ms}ms (equiv. QPU cost ${formatUsd(savedUsd)}).`, "success");
+    addLog(
+      isAutoInit
+        ? `Initial demo loaded in ${data.execution_time_ms}ms (ideal Bell state).`
+        : `Simulation finished in ${data.execution_time_ms}ms (est. QPU equiv. ${formatUsd(savedUsd)}).`,
+      "success"
+    );
     announce(`Simulation complete in ${data.execution_time_ms} milliseconds.`);
   } catch (err) {
     if (err.aborted) {
@@ -670,6 +720,7 @@ function applyPreset(presetId) {
   $("cfg-device").value = p.device;
   $("cfg-routing").value = p.routing;
   $("cfg-shots").value = String(p.shots);
+  if ($("cfg-vqa-evals")) $("cfg-vqa-evals").value = String(p.vqaEvals ?? 1);
   $("cfg-pauli").value = p.pauli;
   $("cfg-zne").checked = Boolean(p.zne);
   state.circTab = p.device ? "physical" : "logical";
@@ -865,9 +916,9 @@ async function init() {
   });
 
   // Action buttons
-  $("btn-run").addEventListener("click", handleRun);
-  $("btn-preflight").addEventListener("click", handlePreflight);
-  $("btn-preflight-inline")?.addEventListener("click", handlePreflight);
+  $("btn-run").addEventListener("click", () => handleRun());
+  $("btn-preflight").addEventListener("click", () => handlePreflight());
+  $("btn-preflight-inline")?.addEventListener("click", () => handlePreflight());
   $("btn-run-cancel")?.addEventListener("click", () => {
     if (state.runAbort) state.runAbort.abort();
   });
@@ -1010,8 +1061,8 @@ async function init() {
     addLog(`Could not load docs index: ${err.message}`, "error");
   }
 
-  // Run initial Bell State immediately so first paint shows real 50/50 probabilities & SVG!
-  handleRun();
+  // Run initial Bell State immediately (do not auto-credit Est. QPU Equiv. or history on page load)
+  handleRun({ isAutoInit: true });
 }
 
 init();

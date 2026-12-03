@@ -106,7 +106,7 @@ export function renderTopologyTable(tbodyEl, report) {
 
 export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProviderId = "") {
   if (!costAnalysis || !Array.isArray(costAnalysis.vendors) || !costAnalysis.vendors.length) {
-    tbodyEl.innerHTML = `<tr><td colspan="6" class="empty-cell">Run Simulation or Pre-Flight to calculate multi-vendor QPU costs.</td></tr>`;
+    tbodyEl.innerHTML = `<tr><td colspan="4" class="empty-cell">Run Simulation or Pre-Flight to calculate multi-vendor QPU costs.</td></tr>`;
     return;
   }
 
@@ -122,36 +122,39 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
           ? `<span class="badge badge-info" title="All-to-all trapped ion: no SWAP routing required">All-to-All Ion</span>`
           : `<span class="badge badge-neutral" title="Planar superconducting: benefits from Risk-FSABRE SWAP/drift routing">Planar Supercond.</span>`;
 
-      const singleCost = v.is_deterministic
-        ? `<strong>${formatUsd(v.cost_usd)}</strong>${v.native_units?.hqc != null ? `<div class="mono-muted">${v.native_units.hqc} HQC</div>` : ""}`
-        : `<strong>${formatUsd(v.cost_usd_low)}–${formatUsd(v.cost_usd_high)}</strong><div class="mono-muted">est. range</div>`;
-
-      const zneSaved =
-        !costAnalysis.zne_helps && v.zne_block_saved_usd > 0
-          ? `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.zne_block_saved_usd)}</span><div class="mono-muted">ZNE harm blocked</div>`
-          : `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.neyman_saved_usd)}</span><div class="mono-muted">Neyman split</div>`;
-
       const basisBadge = v.is_deterministic
         ? `<span class="badge badge-success" title="${escapeHtml(v.formula_summary)}">Exact Formula</span>`
         : `<span class="badge badge-warn" title="${escapeHtml(v.formula_summary)}">Est. Runtime</span>`;
 
+      const singleCost = v.is_deterministic
+        ? `<strong>${formatUsd(v.cost_usd)}</strong>${v.native_units?.hqc != null ? ` <span class="mono-muted">(${v.native_units.hqc} HQC)</span>` : ""}`
+        : `<strong>${formatUsd(v.cost_usd_low)}–${formatUsd(v.cost_usd_high)}</strong> <span class="mono-muted">(est.)</span>`;
+
+      const zneSaved =
+        !costAnalysis.zne_helps && v.zne_block_saved_usd > 0
+          ? `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.zne_block_saved_usd)}</span><div class="mono-muted">ZNE harm blocked</div>`
+          : v.neyman_saved_usd > 0
+            ? `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.neyman_saved_usd)}</span><div class="mono-muted">Neyman split</div>`
+            : `<span class="mono-muted">—</span><div class="mono-muted">No ZNE active</div>`;
+
+      const evalCount = Number(v.vqa_evals_reference || 1);
+      const offloadCell =
+        evalCount > 1
+          ? `<strong style="color:var(--good);">+${formatUsd(v.local_offload_saved_usd)}</strong><div class="mono-muted">${evalCount}× VQA/debug loop</div>`
+          : `<strong>${formatUsd(v.local_offload_saved_usd)}</strong><div class="mono-muted">1× single run equiv.</div>`;
+
       return `
         <tr class="${isSelected ? "is-recommended" : ""}">
           <td>
-            <strong>${escapeHtml(v.provider)}</strong>
-            <div class="mono-muted">${escapeHtml(v.device)}</div>
+            <strong>${escapeHtml(v.provider)}</strong> · <span class="mono-muted">${escapeHtml(v.device)}</span>
+            <div style="margin-top:4px;">${topoBadge}</div>
           </td>
-          <td>${topoBadge}</td>
-          <td class="mono">${singleCost}</td>
+          <td class="mono" title="${escapeHtml(v.formula_summary)}">
+            ${singleCost}
+            <div style="margin-top:4px;">${basisBadge}</div>
+          </td>
           <td class="mono">${zneSaved}</td>
-          <td class="mono">
-            <strong style="color:var(--good);">+${formatUsd(v.local_offload_saved_usd)}</strong>
-            <div class="mono-muted">${v.vqa_evals_reference}× local loop</div>
-          </td>
-          <td>
-            ${basisBadge}
-            <div class="mono-muted" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(v.formula_summary)}">${escapeHtml(v.formula_summary)}</div>
-          </td>
+          <td class="mono">${offloadCell}</td>
         </tr>
       `;
     })

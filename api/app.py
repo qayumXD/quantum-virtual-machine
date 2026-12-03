@@ -91,6 +91,7 @@ class RunRequest(BaseModel):
     degraded_edge: Optional[List[int]] = Field(None, description="Optional [u, v] edge for live fault injection")
     degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0, description="Error rate [0, 1] for degraded_edge")
     provider_id: Optional[str] = Field(None, description="Optional QPU pricing catalog id for cost estimation")
+    vqa_evals_reference: int = Field(1, ge=1, le=10_000, description="Reference evaluations for offload cost comparison")
     include_plots: bool = Field(True, description="Include base64 Matplotlib PNG plots")
 
 
@@ -658,6 +659,7 @@ def run(req: RunRequest):
                 shots=cost_shots,
                 observable=obs,
                 help_vs_harm=help_vs_harm,
+                vqa_evals_reference=req.vqa_evals_reference,
             )
 
         serializable_mem = {

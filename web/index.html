@@ -42,9 +42,9 @@
     </div>
 
     <div class="header-actions">
-      <div id="session-savings-pill" class="savings-pill" title="Estimated cloud QPU spend avoided by running circuits locally in this session">
+      <div id="session-savings-pill" class="savings-pill" title="Estimated cloud QPU equivalent for your manual local runs in this session (excludes initial demo load)">
         <span class="savings-dot" aria-hidden="true"></span>
-        <span>Local Saved: <strong id="session-saved-amount">$0.00</strong></span>
+        <span>Est. QPU Equiv.: <strong id="session-saved-amount">$0.00</strong></span>
       </div>
 
       <button type="button" id="btn-theme-toggle" class="btn btn-ghost" aria-label="Toggle Light and Dark lab theme" title="Switch Light / Dark Lab Theme">
@@ -313,7 +313,7 @@
             <div class="kpi-card kpi-highlight">
               <div class="kpi-label">Cloud QPU Equiv.</div>
               <div class="kpi-value" id="kpi-cost">—</div>
-              <div class="kpi-sub" id="kpi-cost-sub">Local runtime: $0.00</div>
+              <div class="kpi-sub" id="kpi-cost-sub">Run to estimate cloud QPU cost</div>
             </div>
           </div>
 
@@ -472,25 +472,23 @@
               </div>
               <div class="inline-field">
                 <label for="cfg-vqa-evals">VQA/Debug Evals</label>
-                <input id="cfg-vqa-evals" type="number" class="input-field input-xs" min="1" max="10000" value="100" />
+                <input id="cfg-vqa-evals" type="number" class="input-field input-xs" min="1" max="10000" value="1" />
               </div>
             </div>
             <div class="panel-content">
-              <p class="helper-hint">Strictly separates <strong>planar superconducting QPUs</strong> (SWAP routing + drift savings) from <strong>all-to-all trapped-ion QPUs</strong> (local offload + ZNE blocking + Neyman shot savings only).</p>
+              <p class="helper-hint">Separates <strong>planar superconducting QPUs</strong> (SWAP routing + drift savings) from <strong>all-to-all trapped-ion QPUs</strong> (local offload + ZNE blocking + Neyman shot savings only).</p>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Cloud QPU</th>
-                      <th>Topology Class</th>
-                      <th>Single Run</th>
-                      <th>ZNE Block / Neyman Saved</th>
-                      <th>Local Loop Offload Saved</th>
-                      <th>Billing Basis</th>
+                      <th>Cloud QPU &amp; Topology</th>
+                      <th>Single Run &amp; Basis</th>
+                      <th>ZNE / Neyman Delta</th>
+                      <th>Est. Offload</th>
                     </tr>
                   </thead>
                   <tbody id="cost-vendor-tbody">
-                    <tr><td colspan="6" class="empty-cell">Run Simulation or Pre-Flight to calculate multi-vendor QPU costs.</td></tr>
+                    <tr><td colspan="4" class="empty-cell">Run Simulation or Pre-Flight to calculate multi-vendor QPU costs.</td></tr>
                   </tbody>
                 </table>
               </div>
