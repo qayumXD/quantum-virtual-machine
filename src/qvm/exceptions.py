@@ -22,7 +22,12 @@ class QVMError(Exception):
 
 
 class QVMParseError(QVMError, ValueError):
-    """Raised on syntax or grammar parsing failures."""
+    """Raised on syntax, grammar, or semantic circuit parsing failures."""
+
+    def __init__(self, message: str, *, line: int | None = None, col: int | None = None):
+        super().__init__(message)
+        self.line = line
+        self.col = col
 
 
 class QVMCompilationError(QVMError, ValueError):

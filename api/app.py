@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from qvm.architecture import get_linear_architecture
 from qvm.cost import estimate_circuit_cost, estimate_preflight_cost_analysis, load_pricing_catalog
-from qvm.exceptions import UnsupportedGateError
+from qvm.exceptions import QVMParseError, UnsupportedGateError
 from qvm.mitigation import apply_zne
 from qvm.mps_simulator import MPSSimulator
 from qvm.noise import DeviceBackend, NoiseChannel, NoiseModel
@@ -364,6 +364,12 @@ def _raise_parse_http_error(exc: Exception) -> None:
             headers["X-QVM-Error-Col"] = str(col)
         msg = f"Parse error (line {line}, col {col}): {str(exc).splitlines()[0]}"
         raise HTTPException(status_code=400, detail=msg, headers=headers)
+    if isinstance(exc, QVMParseError) and exc.line is not None:
+        headers["X-QVM-Error-Line"] = str(exc.line)
+        if exc.col is not None:
+            headers["X-QVM-Error-Col"] = str(exc.col)
+        loc = f"line {exc.line}, col {exc.col}" if exc.col is not None else f"line {exc.line}"
+        raise HTTPException(status_code=400, detail=f"Parse error ({loc}): {exc}", headers=headers)
     raise HTTPException(status_code=400, detail=f"Parse error: {exc}")
 
 

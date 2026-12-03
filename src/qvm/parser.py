@@ -8,6 +8,7 @@ import ast
 import math
 import re
 from typing import List, Dict, Any
+from qvm.exceptions import QVMParseError
 from qvm.ir import QuantumCircuit
 
 class QASMParser:
@@ -109,71 +110,77 @@ class OpenQASM2Parser:
 
     @staticmethod
     def parse(text: str) -> QuantumCircuit:
-        lines = []
-        for raw in text.splitlines():
+        numbered_lines: List[tuple[int, str]] = []
+        for lineno, raw in enumerate(text.splitlines(), start=1):
             stripped = raw.split("//")[0].strip()
             if stripped:
-                lines.append(stripped.rstrip(";"))
+                numbered_lines.append((lineno, stripped.rstrip(";")))
 
-        if not lines or not lines[0].lower().startswith("openqasm"):
-            raise ValueError("Missing OPENQASM header")
+        if not numbered_lines or not numbered_lines[0][1].lower().startswith("openqasm"):
+            first_line = numbered_lines[0][0] if numbered_lines else 1
+            raise QVMParseError("Missing OPENQASM header", line=first_line)
 
         num_qubits = None
         qc = None
         cregs: Dict[str, int] = {}          # name -> size (QASM2 allows several)
         default_creg = "c"                  # fallback when no creg is declared
 
-        for line in lines:
-            if line.lower().startswith("openqasm") or line.lower().startswith("include"):
-                continue
-            if line.lower().startswith("qreg"):
-                num_qubits = OpenQASM2Parser._parse_register_size(line)
-                qc = QuantumCircuit(num_qubits)
-                continue
-            if qc is None:
-                raise ValueError("qreg must be declared before gates")
+        for lineno, line in numbered_lines:
+            try:
+                if line.lower().startswith("openqasm") or line.lower().startswith("include"):
+                    continue
+                if line.lower().startswith("qreg"):
+                    num_qubits = OpenQASM2Parser._parse_register_size(line)
+                    qc = QuantumCircuit(num_qubits)
+                    continue
+                if qc is None:
+                    raise QVMParseError("qreg must be declared before gates", line=lineno)
 
-            if line.lower().startswith("creg"):
-                # creg name[size];
-                body = line.split(None, 1)[1]
-                name = body.split("[", 1)[0].strip()
-                size = int(body.split("[", 1)[1].split("]", 1)[0])
-                qc.add_classical_register(name, size)
-                cregs[name] = size
-                default_creg = name
-                continue
+                if line.lower().startswith("creg"):
+                    # creg name[size];
+                    body = line.split(None, 1)[1]
+                    name = body.split("[", 1)[0].strip()
+                    size = int(body.split("[", 1)[1].split("]", 1)[0])
+                    qc.add_classical_register(name, size)
+                    cregs[name] = size
+                    default_creg = name
+                    continue
 
-            condition = None
-            m_if = OpenQASM2Parser._IF_RE.match(line)
-            if m_if:
-                reg_name, val_str, inner = m_if.group(1), m_if.group(2), m_if.group(3).strip()
-                condition = {"register": reg_name, "index": 0, "value": int(val_str)}
-                line = inner
+                condition = None
+                m_if = OpenQASM2Parser._IF_RE.match(line)
+                if m_if:
+                    reg_name, val_str, inner = m_if.group(1), m_if.group(2), m_if.group(3).strip()
+                    condition = {"register": reg_name, "index": 0, "value": int(val_str)}
+                    line = inner
 
-            if line.lower().startswith("barrier"):
-                rest = line[len("barrier"):].strip()
-                if not rest or "[" not in rest:
-                    b_qubits = list(range(num_qubits))
-                else:
-                    b_qubits = [OpenQASM2Parser._parse_qubit(tok) for tok in rest.replace(" ", "").split(",")]
-                qc.add_operation("barrier", b_qubits, condition=condition)
-                continue
+                if line.lower().startswith("barrier"):
+                    rest = line[len("barrier"):].strip()
+                    if not rest or "[" not in rest:
+                        b_qubits = list(range(num_qubits))
+                    else:
+                        b_qubits = [OpenQASM2Parser._parse_qubit(tok) for tok in rest.replace(" ", "").split(",")]
+                    qc.add_operation("barrier", b_qubits, condition=condition)
+                    continue
 
-            if line.lower().startswith("measure"):
-                triples = OpenQASM2Parser._parse_measure(line, num_qubits, cregs, default_creg)
-                for qubit_idx, reg_name, bit_idx in triples:
-                    qc.add_operation("measure", [qubit_idx],
-                                     target_bit=(reg_name, bit_idx), condition=condition)
-                continue
-            gate_name, qubits, params = OpenQASM2Parser._parse_gate(line)
-            if gate_name == "u1":
-                gate_name = "p"
-            if gate_name not in OpenQASM2Parser.SUPPORTED_GATES:
-                raise ValueError(f"Unsupported gate: {gate_name}")
-            qc.add_operation(gate_name, qubits, params, condition=condition)
+                if line.lower().startswith("measure"):
+                    triples = OpenQASM2Parser._parse_measure(line, num_qubits, cregs, default_creg)
+                    for qubit_idx, reg_name, bit_idx in triples:
+                        qc.add_operation("measure", [qubit_idx],
+                                         target_bit=(reg_name, bit_idx), condition=condition)
+                    continue
+                gate_name, qubits, params = OpenQASM2Parser._parse_gate(line)
+                if gate_name == "u1":
+                    gate_name = "p"
+                if gate_name not in OpenQASM2Parser.SUPPORTED_GATES:
+                    raise QVMParseError(f"Unsupported gate: {gate_name}", line=lineno)
+                qc.add_operation(gate_name, qubits, params, condition=condition)
+            except QVMParseError:
+                raise
+            except Exception as exc:
+                raise QVMParseError(str(exc), line=lineno) from exc
 
         if qc is None:
-            raise ValueError("No qreg found in QASM")
+            raise QVMParseError("No qreg found in QASM", line=numbered_lines[-1][0])
         return qc
 
     @staticmethod

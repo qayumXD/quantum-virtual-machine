@@ -424,3 +424,38 @@ if (c[0] == 1) { z q[2]; }
     data = resp.json()
     assert data["esp_estimate"] is not None
     assert data["noise_summary"] is not None
+
+
+def test_semantic_ir_errors_return_exact_line_headers():
+    """Semantic/IR errors (unknown gate, out-of-range qubit) return exact 1-based X-QVM-Error-Line headers."""
+    bad_gate_qasm3 = (
+        "OPENQASM 3.0;\n"
+        'include "stdgates.inc";\n'
+        "qubit[2] q;\n"
+        "h q[0];\n"
+        "bogus_gate q[0];\n"
+    )
+    r1 = client.post("/run", json={"source_type": "qasm", "qasm": bad_gate_qasm3, "include_plots": False})
+    assert r1.status_code == 400
+    assert r1.headers.get("X-QVM-Error-Line") == "5"
+    assert "line 5" in r1.json()["detail"].lower()
+
+    oob_qasm3 = (
+        "OPENQASM 3.0;\n"
+        'include "stdgates.inc";\n'
+        "qubit[2] q;\n"
+        "h q[9];\n"
+    )
+    r2 = client.post("/run", json={"source_type": "qasm", "qasm": oob_qasm3, "include_plots": False})
+    assert r2.status_code == 400
+    assert r2.headers.get("X-QVM-Error-Line") == "4"
+
+    bad_gate_qasm2 = (
+        "OPENQASM 2.0;\n"
+        'include "qelib1.inc";\n'
+        "qreg q[2];\n"
+        "mystery q[0];\n"
+    )
+    r3 = client.post("/run", json={"source_type": "qasm", "qasm": bad_gate_qasm2, "include_plots": False})
+    assert r3.status_code == 400
+    assert r3.headers.get("X-QVM-Error-Line") == "4"

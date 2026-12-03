@@ -185,8 +185,8 @@
               </div>
             </div>
 
-            <!-- Progressive Disclosure Accordion for Advanced Noise, Drift & ZNE -->
-            <details class="accordion" open>
+            <!-- Progressive Disclosure Accordion for Advanced Noise, Drift & ZNE (collapsed by default for clean reflow) -->
+            <details class="accordion">
               <summary class="accordion-summary">
                 <span>Drift Risk, Fault Injection &amp; ZNE Mitigation</span>
                 <span class="mono-muted" id="adv-summary-tag">κ=2.0 · Δt=1.0h</span>
@@ -293,6 +293,9 @@
 
         <!-- ========== STUDIO VIEW CARDS ========== -->
         <div id="panel-studio-cards" class="cards-stack">
+          <div id="studio-stale-banner" class="alert alert-warn is-hidden" role="status">
+            <strong>Showing previous run</strong> — your edited circuit failed validation. Fix the highlighted line and re-run to update these results.
+          </div>
           <!-- KPI Strip -->
           <div class="kpi-strip">
             <div class="kpi-card">

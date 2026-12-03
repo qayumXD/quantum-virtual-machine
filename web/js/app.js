@@ -81,13 +81,22 @@ function updateEditorGutter() {
   $("editor-stats").textContent = `${stats.qubits} qubits · ${stats.gates} statements`;
 }
 
+function setStudioStale(stale) {
+  const stack = $("panel-studio-cards");
+  const banner = $("studio-stale-banner");
+  if (!stack || !banner) return;
+  const active = Boolean(stale && state.lastRun);
+  stack.classList.toggle("is-stale", active);
+  banner.classList.toggle("is-hidden", !active);
+}
+
 function clearParseError() {
   state.errorLine = null;
   $("parse-error-banner").classList.add("is-hidden");
   updateEditorGutter();
 }
 
-function showParseError(err) {
+function showParseError(err, { markStale = false } = {}) {
   state.errorLine = err.line || null;
   $("parse-error-title").textContent = err.line
     ? `Syntax / Validation Error at Line ${err.line}${err.col ? `, Col ${err.col}` : ""}`
@@ -95,6 +104,13 @@ function showParseError(err) {
   $("parse-error-detail").textContent = err.message;
   $("parse-error-banner").classList.remove("is-hidden");
   updateEditorGutter();
+  if (err.line) {
+    const editor = $("circuit-editor");
+    const lineHeight = 20;
+    editor.scrollTop = Math.max(0, (err.line - 3) * lineHeight);
+    $("editor-gutter").scrollTop = editor.scrollTop;
+  }
+  if (markStale) setStudioStale(true);
 }
 
 function parseOptionalDegradedEdge() {
@@ -522,7 +538,7 @@ async function handleRun({ isAutoInit = false } = {}) {
   } catch (err) {
     window.clearInterval(timerId);
     state.runAbort = null;
-    showParseError(err);
+    showParseError(err, { markStale: true });
     addLog(`Input error: ${err.message}`, "error");
     $("btn-run").disabled = false;
     $("btn-run-cancel").classList.add("is-hidden");
@@ -556,6 +572,7 @@ async function handleRun({ isAutoInit = false } = {}) {
     }
 
     renderStudioResults();
+    setStudioStale(false);
     addLog(
       isAutoInit
         ? `Initial demo loaded in ${data.execution_time_ms}ms (ideal Bell state).`
@@ -568,7 +585,7 @@ async function handleRun({ isAutoInit = false } = {}) {
       addLog("Simulation cancelled by user.", "info");
       announce("Simulation cancelled.");
     } else {
-      showParseError(err);
+      showParseError(err, { markStale: true });
       addLog(`Simulation failed: ${err.message}`, "error");
       announce(`Simulation failed: ${err.message}`);
     }

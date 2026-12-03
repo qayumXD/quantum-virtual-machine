@@ -980,3 +980,11 @@
 .preflight-banner.verdict-go { border-left-color: var(--good); }
 .preflight-banner.verdict-caution { border-left-color: var(--warn); }
 .preflight-banner.verdict-block { border-left-color: var(--bad); }
+
+/* Stale results guard when a circuit edit fails validation */
+.cards-stack.is-stale > .kpi-strip,
+.cards-stack.is-stale > .panel {
+  opacity: 0.52;
+  filter: saturate(0.45);
+  transition: opacity 0.15s ease;
+}

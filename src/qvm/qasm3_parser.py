@@ -2,6 +2,7 @@
 from lark import Lark, Tree, Token
 import os
 import numpy as np
+from qvm.exceptions import QVMParseError
 from qvm.ir import QuantumCircuit
 
 # Module-level cached parser — compiled once on import, reused for every parse call.
@@ -10,7 +11,7 @@ from qvm.ir import QuantumCircuit
 _GRAMMAR_PATH = os.path.join(os.path.dirname(__file__), "qasm3.lark")
 with open(_GRAMMAR_PATH, "r") as _f:
     _GRAMMAR = _f.read()
-_CACHED_PARSER = Lark(_GRAMMAR, start="start", parser="lalr")
+_CACHED_PARSER = Lark(_GRAMMAR, start="start", parser="lalr", propagate_positions=True)
 
 class OpenQASM3Parser:
     def __init__(self):
@@ -33,6 +34,8 @@ class OpenQASM3Parser:
         for line in text.splitlines():
             stripped = line.strip()
             if stripped.startswith("include ") and stripped.endswith(";"):
+                # Replace with a blank line instead of dropping so 1-based editor line numbers stay exact.
+                kept.append("")
                 continue
             kept.append(line)
         return "\n".join(kept)
@@ -148,7 +151,18 @@ class OpenQASM3Parser:
         
         if node.data == "qubit":
             name, idx = str(node.children[0]), int(node.children[1])
-            return self.qubit_map[name][0] + idx
+            if name not in self.qubit_map:
+                line, col = self._node_pos(node)
+                raise QVMParseError(f"Undeclared qubit register '{name}'", line=line, col=col)
+            base, size = self.qubit_map[name]
+            if idx < 0 or idx >= size:
+                line, col = self._node_pos(node)
+                raise QVMParseError(
+                    f"Qubit index {name}[{idx}] out of range (register size {size})",
+                    line=line,
+                    col=col,
+                )
+            return base + idx
         elif node.data == "qubit_list":
             return [self._evaluate(c) for c in node.children]
         elif node.data == "bit_idx":
@@ -176,25 +190,58 @@ class OpenQASM3Parser:
         res = [self._evaluate(c) for c in node.children]
         return res[0] if len(res) == 1 else res
 
+    @staticmethod
+    def _node_pos(node) -> tuple[int | None, int | None]:
+        """Extract 1-based (line, column) from a Lark Tree or Token."""
+        if isinstance(node, Token):
+            return getattr(node, "line", None), getattr(node, "column", None)
+        if isinstance(node, Tree):
+            meta = getattr(node, "meta", None)
+            if meta is not None and not getattr(meta, "empty", True):
+                return getattr(meta, "line", None), getattr(meta, "column", None)
+            for child in node.children:
+                line, col = OpenQASM3Parser._node_pos(child)
+                if line is not None:
+                    return line, col
+        return None, None
+
     def _process_node(self, node, current_condition):
         if not isinstance(node, Tree): return
 
         if node.data == "gate_call":
-            name = str(node.children[0])
-            params = self._evaluate(node.children[1]) if node.children[1] else []
-            qubits = self._evaluate(node.children[2])
-            self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
+            try:
+                name = str(node.children[0])
+                params = self._evaluate(node.children[1]) if node.children[1] else []
+                qubits = self._evaluate(node.children[2])
+                self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
+            except QVMParseError:
+                raise
+            except Exception as exc:
+                line, col = self._node_pos(node)
+                raise QVMParseError(str(exc), line=line, col=col) from exc
             return
 
         elif node.data == "barrier_call":
-            qubits = self._evaluate(node.children[0]) if node.children and node.children[0] is not None else list(range(self.qc.num_qubits))
-            self.qc.add_operation("barrier", qubits=qubits, condition=current_condition)
+            try:
+                qubits = self._evaluate(node.children[0]) if node.children and node.children[0] is not None else list(range(self.qc.num_qubits))
+                self.qc.add_operation("barrier", qubits=qubits, condition=current_condition)
+            except QVMParseError:
+                raise
+            except Exception as exc:
+                line, col = self._node_pos(node)
+                raise QVMParseError(str(exc), line=line, col=col) from exc
             return
         
         elif node.data == "measurement":
-            target = self._evaluate(node.children[0])
-            q_phys = self._evaluate(node.children[1])
-            self.qc.add_operation("measure", qubits=[q_phys], target_bit=target, condition=current_condition)
+            try:
+                target = self._evaluate(node.children[0])
+                q_phys = self._evaluate(node.children[1])
+                self.qc.add_operation("measure", qubits=[q_phys], target_bit=target, condition=current_condition)
+            except QVMParseError:
+                raise
+            except Exception as exc:
+                line, col = self._node_pos(node)
+                raise QVMParseError(str(exc), line=line, col=col) from exc
             return
             
         elif node.data == "assignment":
