@@ -719,8 +719,16 @@ async function openDoc(slug) {
       btn.addEventListener("click", () => {
         $("circuit-editor").value = btn.getAttribute("data-open-qasm") || "";
         clearParseError();
+        setStudioStale(false);
         setMode("studio");
         addLog(`Loaded tutorial circuit from '${doc.title}' into Studio.`, "success");
+      });
+    });
+    $("docs-reader-body").querySelectorAll("[data-doc-slug]").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        const targetSlug = link.getAttribute("data-doc-slug");
+        if (targetSlug) openDoc(targetSlug);
       });
     });
   } catch (err) {
@@ -1065,6 +1073,7 @@ async function init() {
   try {
     const docRes = await api.listDocs();
     state.docs = docRes.docs || [];
+    if ($("docs-count-badge")) $("docs-count-badge").textContent = String(state.docs.length);
     $("docs-nav-list").innerHTML = state.docs
       .map(
         (d) =>

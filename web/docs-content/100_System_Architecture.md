@@ -59,7 +59,7 @@ The codebase is organized to maintain a clear boundary between frontend parsing,
 *   **`api/`**: FastAPI routers
     *   [app.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/api/app.py): Exposes HTTP services, wraps run requests, builds custom noise structures, and generates visual plots.
 *   **`web/`**: UI dashboard assets
-    *   [Next.js Dashboard](https://github.com/qayumXD/quantum-virtual-machine/blob/main/web/src/app/page.tsx): Modern React/Next.js dashboard for interactive circuit editing, transpilation parameter adjusting, execution history logs, and histogram inspection.
+    *   [Zero-Build Workbench SPA](https://github.com/qayumXD/quantum-virtual-machine/blob/main/web/index.html): Modular HTML/CSS/ES2022 3-mode scientific workbench (`Studio`, `Pre-Flight & QPU Cost`, `Docs & History`) served directly by FastAPI at `/web/index.html` and Vercel static hosting.
 
 ---
 

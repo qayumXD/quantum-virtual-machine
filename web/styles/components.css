@@ -988,3 +988,111 @@
   filter: saturate(0.45);
   transition: opacity 0.15s ease;
 }
+
+/* Rich Offline Docs Typography (Math, Tables, Quotes, Links, Diagram Cards) */
+.prose h4 {
+  margin: 14px 0 6px;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+.prose .md-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose .md-link:hover {
+  opacity: 0.85;
+}
+.prose .md-table-wrap {
+  margin: 12px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.prose .md-quote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-code);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.prose .md-quote p:last-child {
+  margin-bottom: 0;
+}
+.prose .md-quote-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent-text);
+  margin-bottom: 4px;
+}
+.prose .md-code-wrap {
+  position: relative;
+  margin: 12px 0;
+}
+.prose .md-code-wrap pre {
+  margin: 0;
+}
+.prose .md-code-lang {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.prose .md-diagram-card {
+  margin: 12px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-code);
+  overflow: hidden;
+}
+.prose .md-diagram-head {
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cyan);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.prose .md-diagram-pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.prose .math-block {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-code);
+  border: 1px solid var(--border-subtle);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  color: var(--text-primary);
+  text-align: center;
+  overflow-x: auto;
+}
+.prose .math-inline {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  color: var(--text-primary);
+  padding: 0 1px;
+}
+.prose .math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 2px;
+  font-size: 0.85em;
+  line-height: 1.1;
+}
+.prose .math-frac > span:first-child {
+  border-bottom: 1px solid currentColor;
+  padding: 0 3px 1px;
+}
+.prose .math-frac > span:last-child {
+  padding: 1px 3px 0;
+}
