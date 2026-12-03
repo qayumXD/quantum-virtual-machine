@@ -24,6 +24,10 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
 
   const minU = hvh.min_recommended_shots != null ? Number(hvh.min_recommended_shots).toLocaleString() : "N/A";
   const minN = hvh.min_recommended_shots_neyman != null ? Number(hvh.min_recommended_shots_neyman).toLocaleString() : "N/A";
+  const minNRange =
+    Array.isArray(hvh.min_recommended_shots_neyman_range) && hvh.min_recommended_shots_neyman_range.length === 2
+      ? ` (${Number(hvh.min_recommended_shots_neyman_range[0]).toLocaleString()}–${Number(hvh.min_recommended_shots_neyman_range[1]).toLocaleString()})`
+      : "";
   const neymanPct = hvh.neyman_shot_savings_pct != null ? `${Number(hvh.neyman_shot_savings_pct).toFixed(1)}%` : "—";
   const neymanAlloc = Array.isArray(hvh.neyman_shots) ? hvh.neyman_shots : [];
   const scales = Array.isArray(hvh.scales) ? hvh.scales : [];
@@ -50,7 +54,7 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
       </div>
       <div class="hvh-metric">
         <div class="hvh-metric-label">Break-Even Shots (Uniform / Neyman)</div>
-        <div class="hvh-metric-val">${minU} / ${minN}</div>
+        <div class="hvh-metric-val">${minU} / ${minN}<span class="mono-muted" style="font-size:11px;font-weight:400;">${minNRange}</span></div>
       </div>
       <div class="hvh-metric">
         <div class="hvh-metric-label">OLS Γ / Neyman Savings</div>
@@ -90,12 +94,19 @@ export function renderTopologyTable(tbodyEl, report) {
           ? `<span class="badge badge-success" title="${escapeHtml(driftNote)}">DM ${(row.dm_fidelity_risk_fsabre * 100).toFixed(1)}%${row.drift_method === "esp_calibrated" ? " · cal-ESP" : ""}</span>`
           : `<span class="badge badge-info" title="${escapeHtml(driftNote)}">ESP ${(row.esp_risk_fsabre * 100).toFixed(1)}%</span>`;
 
+      const faultBadge = row.fault_injected
+        ? ` <span class="badge badge-error" title="Injected TLS fault applied only to this chip">FAULT</span>`
+        : "";
+      const ci = Array.isArray(row.drift_risk_p5_ci) && row.drift_risk_p5_ci.length === 2
+        ? `<div class="mono-muted" title="95% bootstrap confidence interval on p5 drift tail">95% CI ${(row.drift_risk_p5_ci[0] * 100).toFixed(1)}–${(row.drift_risk_p5_ci[1] * 100).toFixed(1)}%</div>`
+        : "";
+
       return `
         <tr class="${isRec ? "is-recommended" : ""}">
-          <td class="mono"><strong>${escapeHtml(row.topology)}</strong>${isRec ? ` <span class="badge badge-info">BEST</span>` : ""}</td>
+          <td class="mono"><strong>${escapeHtml(row.topology)}</strong>${isRec ? ` <span class="badge badge-info">BEST</span>` : ""}${faultBadge}</td>
           <td class="mono">${row.cx_hop_sabre} → ${row.cx_risk_fsabre}</td>
           <td class="mono">${(row.drift_hop_p5 * 100).toFixed(1)}%</td>
-          <td class="mono"><strong>${(row.drift_risk_p5 * 100).toFixed(1)}%</strong> <span class="mono-muted">(${deltaStr})</span></td>
+          <td class="mono"><strong>${(row.drift_risk_p5 * 100).toFixed(1)}%</strong> <span class="mono-muted">(${deltaStr})</span>${ci}</td>
           <td>${verifyBadge}</td>
           <td><span class="badge ${verdictClass}">${escapeHtml(row.verdict)}</span></td>
         </tr>

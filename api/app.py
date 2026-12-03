@@ -133,6 +133,7 @@ class PreFlightRequest(BaseModel):
     expectation_pauli: Optional[Dict[str, float]] = None
     degraded_edge: Optional[List[int]] = None
     degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0)
+    degraded_device: Optional[str] = Field(None, description="Target device name/id for fault injection; scopes fault to this chip only")
     vqa_evals_reference: int = Field(100, ge=1, le=10_000)
     seed: int = 42
 
@@ -398,6 +399,7 @@ def preflight(req: PreFlightRequest):
             drift_mode=req.drift_mode,
             degraded_edge=deg_edge,
             degraded_error=req.degraded_error,
+            degraded_device=req.degraded_device,
             seed=req.seed,
         )
         # Attach hardware-accurate multi-vendor QPU cost analysis
@@ -410,7 +412,12 @@ def preflight(req: PreFlightRequest):
         try:
             reg = _device_registry(qc.num_qubits)
             if best_row["topology"] in reg:
-                dev = _apply_degraded_override(reg[best_row["topology"]](), deg_edge, req.degraded_error)
+                dev_raw = reg[best_row["topology"]]()
+                dev = (
+                    _apply_degraded_override(dev_raw, deg_edge, req.degraded_error)
+                    if best_row.get("fault_injected")
+                    else dev_raw
+                )
                 routed_proxy = Transpiler(
                     dev.to_target_architecture(),
                     strategy="risk_fsabre",

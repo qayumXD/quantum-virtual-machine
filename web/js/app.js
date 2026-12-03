@@ -186,14 +186,18 @@ function renderActiveTopologyGraph() {
   const degErr = Number($("cfg-degraded-err").value || 14) / 100.0;
 
   let layout = state.lastRun?.routing_layout || null;
+  let showFaultOnGraph = true;
   if (state.lastPreflight) {
     const matchRow = state.lastPreflight.topologies.find((r) => r.topology === (devSpec?.name || targetId));
     if (matchRow?.risk_layout) layout = matchRow.risk_layout;
+    if (matchRow && typeof matchRow.fault_injected === "boolean") {
+      showFaultOnGraph = matchRow.fault_injected;
+    }
   }
 
   renderTopologySvg($("topology-svg-container"), devSpec, {
     layout,
-    degradedEdge: degEdge,
+    degradedEdge: showFaultOnGraph ? degEdge : null,
     degradedError: degErr,
     onEdgeClick: (edgeStr) => {
       const cur = $("cfg-degraded-edge").value.trim().replace(/\s+/g, "");
@@ -628,6 +632,9 @@ async function handlePreflight() {
     const source = detectSourcePayload($("circuit-editor").value);
     const pauli = parseOptionalPauli();
     const degEdge = parseOptionalDegradedEdge();
+    const targetDevId = $("cfg-device").value || "fake_5q_drifting";
+    const targetDevObj = state.devices.find((d) => d.id === targetDevId || d.name === targetDevId);
+    const targetDevName = targetDevObj ? targetDevObj.name : targetDevId;
     payload = {
       source_type: source.source_type,
       qasm: source.qasm,
@@ -641,6 +648,7 @@ async function handlePreflight() {
       expectation_pauli: pauli,
       degraded_edge: degEdge,
       degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
+      degraded_device: degEdge ? targetDevName : null,
       vqa_evals_reference: Math.max(1, Number($("cfg-vqa-evals").value) || 1),
       seed: $("cfg-seed").value.trim() ? Number($("cfg-seed").value) : 42,
     };

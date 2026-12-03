@@ -243,6 +243,15 @@ def evaluate_zne_help_vs_harm(
     else:
         min_shots_neyman = None
 
+    # Sensitivity band (±25% residual-bias perturbation) so break-even shots convey real uncertainty
+    min_shots_neyman_range: Optional[List[int]] = None
+    if min_shots_neyman is not None:
+        lo_gap = max(1e-12, bias_raw ** 2 - (1.25 * bias_zne) ** 2)
+        hi_gap = max(1e-12, bias_raw ** 2 - (0.75 * bias_zne) ** 2)
+        n_opt = int(math.ceil((eff_var_mult_neyman - 1.0) * h_var_scale / hi_gap))
+        n_cons = int(math.ceil((eff_var_mult_neyman - 1.0) * h_var_scale / lo_gap))
+        min_shots_neyman_range = [min(n_opt, n_cons), max(n_opt, n_cons)]
+
     if has_ro and not mitigate_readout and bias_ro >= 0.4 * max(bias_raw, 1e-9):
         verdict = "APPLY_REM_FIRST"
     elif zne_rmse < raw_eq_rmse:
@@ -270,8 +279,30 @@ def evaluate_zne_help_vs_harm(
         "mean_readout_error": float(mean_ro),
         "min_recommended_shots": min_shots,
         "min_recommended_shots_neyman": min_shots_neyman,
+        "min_recommended_shots_neyman_range": min_shots_neyman_range,
         "neyman_shots": alloc_neyman,
     }
+
+
+def _bootstrap_percentile_ci(
+    samples: np.ndarray,
+    *,
+    q: float = 5.0,
+    n_boot: int = 400,
+    rng: Optional[np.random.Generator] = None,
+) -> List[float]:
+    """Non-parametric bootstrap 95% CI for percentile ``q`` of Monte Carlo drift samples."""
+    arr = np.asarray(samples, dtype=float)
+    if arr.size == 0:
+        return [0.0, 0.0]
+    if arr.size == 1 or float(arr.max() - arr.min()) <= 1e-12:
+        val = float(arr[0])
+        return [val, val]
+    gen = rng if rng is not None else np.random.default_rng(0)
+    idx = gen.integers(0, arr.size, size=(n_boot, arr.size))
+    boot_vals = np.percentile(arr[idx], q, axis=1)
+    lo, hi = np.percentile(boot_vals, [2.5, 97.5])
+    return [float(min(1.0, max(0.0, lo))), float(min(1.0, max(0.0, hi)))]
 
 
 def _apply_degraded_override(
@@ -308,6 +339,7 @@ def run_preflight_advisor(
     drift_mode: str = "auto",
     degraded_edge: Optional[Tuple[int, int]] = None,
     degraded_error: Optional[float] = None,
+    degraded_device: Optional[str] = None,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Run multi-topology Pre-Flight Viability + Calibration-Drift + ZNE Help-vs-Harm check.
@@ -354,12 +386,21 @@ def run_preflight_advisor(
     else:
         candidates = list(topologies)
 
-    devices = [
-        _apply_degraded_override(d, degraded_edge, degraded_error)
-        for d in candidates
-        if d.num_qubits >= circuit.num_qubits
-    ]
-    if not devices:
+    devices_with_fault: List[Tuple[DeviceBackend, bool]] = []
+    deg_key = (
+        (min(int(degraded_edge[0]), int(degraded_edge[1])), max(int(degraded_edge[0]), int(degraded_edge[1])))
+        if degraded_edge is not None and degraded_error is not None
+        else None
+    )
+    for d in candidates:
+        if d.num_qubits < circuit.num_qubits:
+            continue
+        target_match = degraded_device is None or d.name == degraded_device
+        if deg_key is not None and target_match and deg_key in d.topology:
+            devices_with_fault.append((_apply_degraded_override(d, degraded_edge, degraded_error), True))
+        else:
+            devices_with_fault.append((d, False))
+    if not devices_with_fault:
         raise ValueError(
             f"No topology has enough qubits for circuit ({circuit.num_qubits} qubits)."
         )
@@ -375,10 +416,11 @@ def run_preflight_advisor(
             ideal_exp = float(sv_sim.expectation_value(eval_qc, observable))
 
     rng = np.random.default_rng(seed)
+    boot_rng = np.random.default_rng(int(seed) + 10_007)
     dm_sim = DensityMatrixSimulator(max_qubits=7)
 
     results: List[Dict[str, Any]] = []
-    for dev in devices:
+    for dev, fault_injected in devices_with_fault:
         arch = dev.to_target_architecture()
         nm = dev.to_noise_model()
         n_phys = dev.num_qubits
@@ -463,6 +505,8 @@ def run_preflight_advisor(
 
         p5_risk = float(np.percentile(arr_r, 5))
         p95_risk = float(np.percentile(arr_r, 95))
+        p5_risk_ci = _bootstrap_percentile_ci(arr_r, q=5.0, rng=boot_rng)
+        p5_hop_ci = _bootstrap_percentile_ci(arr_s, q=5.0, rng=boot_rng)
         if p5_risk >= 0.75:
             verdict = "RECOMMENDED"
         elif p5_risk >= 0.70:
@@ -492,6 +536,7 @@ def run_preflight_advisor(
                 "num_qubits": n_phys,
                 "dm_verified": bool(can_dm),
                 "drift_method": drift_method,
+                "fault_injected": bool(fault_injected),
                 "cx_hop_sabre": cx_sabre,
                 "cx_risk_fsabre": cx_risk,
                 "esp_hop_sabre": float(esp_sabre),
@@ -501,9 +546,11 @@ def run_preflight_advisor(
                 "dm_fidelity_risk_fsabre": float(dm_fid_risk) if dm_fid_risk is not None else None,
                 "esp_dm_abs_error": float(abs(esp_risk - dm_fid_risk)) if dm_fid_risk is not None else None,
                 "drift_hop_p5": float(np.percentile(arr_s, 5)),
+                "drift_hop_p5_ci": p5_hop_ci,
                 "drift_fsabre_p5": float(np.percentile(arr_f, 5)),
                 "drift_risk_mean": float(arr_r.mean()),
                 "drift_risk_p5": p5_risk,
+                "drift_risk_p5_ci": p5_risk_ci,
                 "drift_risk_p95": p95_risk,
                 "drift_risk_min": float(arr_r.min()),
                 "drift_risk_std": float(arr_r.std()),

@@ -86,3 +86,44 @@ def test_preflight_auto_drift_mode_uses_dm_for_5q_and_calibrated_esp_for_7q():
 
     rep_ana = run_preflight_advisor(qc, drift_draws=10, drift_mode="analytical", seed=7)
     assert all(t["drift_method"] == "esp_calibrated" for t in rep_ana["topologies"])
+
+
+def test_degraded_device_scopes_fault_to_target_chip_only():
+    """Injecting a TLS fault with degraded_device only mutates that chip, never sibling topologies."""
+    qc = QuantumCircuit(3)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    qc.add_operation("cx", [1, 2])
+
+    rep = run_preflight_advisor(
+        qc,
+        drift_draws=12,
+        drift_mode="analytical",
+        degraded_edge=(0, 1),
+        degraded_error=0.25,
+        degraded_device="fake_5q_drifting",
+        seed=42,
+    )
+    by_name = {t["topology"]: t for t in rep["topologies"]}
+    assert by_name["fake_5q_drifting"]["fault_injected"] is True
+    assert by_name["fake_5q_drifting"]["edge_errors"]["0-1"] == 0.25
+    assert by_name["fake_5q"]["fault_injected"] is False
+    assert by_name["fake_5q"]["edge_errors"]["0-1"] < 0.1
+    assert by_name["fake_4q_ring"]["fault_injected"] is False
+
+
+def test_preflight_bootstrap_p5_ci_is_valid_and_reproducible():
+    """Every topology row reports a valid, reproducible 95% bootstrap CI around drift p5."""
+    qc = QuantumCircuit(3)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    qc.add_operation("cx", [1, 2])
+
+    r1 = run_preflight_advisor(qc, drift_draws=20, drift_mode="analytical", seed=99)
+    r2 = run_preflight_advisor(qc, drift_draws=20, drift_mode="analytical", seed=99)
+    for row1, row2 in zip(r1["topologies"], r2["topologies"]):
+        lo, hi = row1["drift_risk_p5_ci"]
+        assert 0.0 <= lo <= hi <= 1.0
+        assert lo <= row1["drift_risk_p5"] + 1e-9
+        assert row1["drift_risk_p5"] <= hi + 1e-9
+        assert row1["drift_risk_p5_ci"] == row2["drift_risk_p5_ci"]
