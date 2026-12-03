@@ -1096,3 +1096,25 @@
 .prose .math-frac > span:last-child {
   padding: 1px 3px 0;
 }
+.prose .math-matrix {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  margin: 0 4px;
+  padding: 2px 7px;
+  border-left: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+.prose .math-pmatrix {
+  border-radius: 7px / 50%;
+}
+.prose .math-bmatrix {
+  border-radius: 2px;
+}
+.prose .math-mrow {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}

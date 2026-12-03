@@ -54,6 +54,26 @@ const LATEX_SYMBOLS = {
  */
 function formatMathHtml(rawLatex) {
   let s = escapeHtml(String(rawLatex || "").trim());
+  // Render \begin{pmatrix|bmatrix} ... \end{pmatrix|bmatrix} as crisp inline HTML matrices
+  s = s.replace(
+    /\\begin\{(p|b)matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+    (_, kind, body) => {
+      const rows = body
+        .trim()
+        .split(/\\\\/)
+        .map((r) => r.trim())
+        .filter(Boolean)
+        .map((r) => {
+          const cells = r
+            .split("&amp;")
+            .map((c) => `<span>${c.trim()}</span>`)
+            .join("");
+          return `<span class="math-mrow">${cells}</span>`;
+        })
+        .join("");
+      return `<span class="math-matrix math-${kind}matrix">${rows}</span>`;
+    }
+  );
   // Handle \ket{x}, \bra{x}, \frac{a}{b}, \sqrt{x}, \text{...}
   s = s.replace(/\\ket\{([^{}]+)\}/g, "|$1⟩");
   s = s.replace(/\\bra\{([^{}]+)\}/g, "⟨$1|");
@@ -86,10 +106,11 @@ function renderInlineMarkdown(raw) {
   let s = String(raw || "");
   s = s.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
 
-  // Inline math $...$ (avoid matching currency like "$1.75" followed by space/punctuation without closing $)
+  // Inline math $...$ — allow single bit values like $0$ or $1$, while never matching two dollar prices like "$1.75 ... $2.50"
   s = s.replace(/\$([^\s$][^$]*?[^\s$]|\S)\$/g, (full, expr) => {
-    if (/^\d+(?:[.,]\d+)?$/.test(expr.trim())) return full;
-    return stash(`<span class="math-inline">${formatMathHtml(expr)}</span>`);
+    const trimmed = expr.trim();
+    if (/^\d+\.\d{2}(?:\s|$)/.test(trimmed)) return full;
+    return stash(`<span class="math-inline">${formatMathHtml(trimmed)}</span>`);
   });
 
   // Markdown links [label](href) — strictly allow internal /docs/<slug> or http(s):// URLs

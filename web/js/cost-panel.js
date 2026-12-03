@@ -151,8 +151,8 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
       const evalCount = Number(v.vqa_evals_reference || 1);
       const offloadCell =
         evalCount > 1
-          ? `<strong style="color:var(--good);">+${formatUsd(v.local_offload_saved_usd)}</strong><div class="mono-muted">${evalCount}× VQA/debug loop</div>`
-          : `<strong>${formatUsd(v.local_offload_saved_usd)}</strong><div class="mono-muted">1× single run equiv.</div>`;
+          ? `<strong style="color:var(--good);">+${formatUsd(v.local_offload_saved_usd)}</strong><div class="mono-muted">${evalCount - 1} of ${evalCount} evals local</div>`
+          : `<span class="mono-muted">$0.00</span><div class="mono-muted">1 run (set Evals &gt; 1 for loop)</div>`;
 
       return `
         <tr class="${isSelected ? "is-recommended" : ""}">
