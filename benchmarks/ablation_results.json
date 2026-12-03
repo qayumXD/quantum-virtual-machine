@@ -1,12 +1,12 @@
 {
   "speedups": {
     "5q": {
-      "mc_1000_shots_ms": 3041.36,
-      "exact_dm_ms": 2.845
+      "mc_1000_shots_ms": 9941.43,
+      "exact_dm_ms": 4.147
     },
     "7q": {
-      "mc_1000_shots_ms": 6491.22,
-      "exact_dm_ms": 48.734
+      "mc_1000_shots_ms": 9102.41,
+      "exact_dm_ms": 54.172
     }
   },
   "q31_zne_ablation": {
@@ -62,6 +62,10 @@
         "mean_readout_error": 0.0,
         "min_recommended_shots": 7615,
         "min_recommended_shots_neyman": 5704,
+        "min_recommended_shots_neyman_range": [
+          5668,
+          5751
+        ],
         "neyman_shots": [
           824,
           151,
@@ -92,6 +96,10 @@
         "mean_readout_error": 0.0,
         "min_recommended_shots": 7615,
         "min_recommended_shots_neyman": 5704,
+        "min_recommended_shots_neyman_range": [
+          5668,
+          5751
+        ],
         "neyman_shots": [
           1649,
           301,
@@ -122,6 +130,10 @@
         "mean_readout_error": 0.0,
         "min_recommended_shots": 7615,
         "min_recommended_shots_neyman": 5704,
+        "min_recommended_shots_neyman_range": [
+          5668,
+          5751
+        ],
         "neyman_shots": [
           6599,
           1201,
@@ -411,6 +423,8 @@
         "topology": "fake_5q",
         "num_qubits": 5,
         "dm_verified": true,
+        "drift_method": "dm",
+        "fault_injected": false,
         "cx_hop_sabre": 14,
         "cx_risk_fsabre": 14,
         "esp_hop_sabre": 0.791719935592158,
@@ -420,9 +434,17 @@
         "dm_fidelity_risk_fsabre": 0.8897726120681863,
         "esp_dm_abs_error": 0.09805267647602822,
         "drift_hop_p5": 0.8897726120681863,
+        "drift_hop_p5_ci": [
+          0.8897726120681863,
+          0.8897726120681863
+        ],
         "drift_fsabre_p5": 0.8897726120681863,
         "drift_risk_mean": 0.889772612068186,
         "drift_risk_p5": 0.8897726120681863,
+        "drift_risk_p5_ci": [
+          0.8897726120681863,
+          0.8897726120681863
+        ],
         "drift_risk_p95": 0.8897726120681863,
         "drift_risk_min": 0.8897726120681863,
         "drift_risk_std": 2.220446049250313e-16,
@@ -482,6 +504,10 @@
           "mean_readout_error": 0.0196,
           "min_recommended_shots": 256,
           "min_recommended_shots_neyman": 193,
+          "min_recommended_shots_neyman_range": [
+            192,
+            195
+          ],
           "neyman_shots": [
             856,
             215,
@@ -493,6 +519,8 @@
         "topology": "fake_5q_drifting",
         "num_qubits": 5,
         "dm_verified": true,
+        "drift_method": "dm",
+        "fault_injected": false,
         "cx_hop_sabre": 11,
         "cx_risk_fsabre": 14,
         "esp_hop_sabre": 0.821622334375289,
@@ -502,9 +530,17 @@
         "dm_fidelity_risk_fsabre": 0.9136688186133959,
         "esp_dm_abs_error": 0.09435554818657921,
         "drift_hop_p5": 0.7554241080483519,
+        "drift_hop_p5_ci": [
+          0.7505328265444868,
+          0.9287020502858624
+        ],
         "drift_fsabre_p5": 0.7554241080483519,
         "drift_risk_mean": 0.9158597132503359,
         "drift_risk_p5": 0.9030240609055534,
+        "drift_risk_p5_ci": [
+          0.8876394944638207,
+          0.9078017406965556
+        ],
         "drift_risk_p95": 0.9312143391601139,
         "drift_risk_min": 0.8876394944638207,
         "drift_risk_std": 0.009694772944345323,
@@ -574,6 +610,10 @@
           "mean_readout_error": 0.0196,
           "min_recommended_shots": 346,
           "min_recommended_shots_neyman": 261,
+          "min_recommended_shots_neyman_range": [
+            259,
+            263
+          ],
           "neyman_shots": [
             856,
             215,
@@ -585,6 +625,8 @@
         "topology": "fake_4q_ring",
         "num_qubits": 4,
         "dm_verified": true,
+        "drift_method": "dm",
+        "fault_injected": false,
         "cx_hop_sabre": 8,
         "cx_risk_fsabre": 14,
         "esp_hop_sabre": 0.638419221546889,
@@ -594,9 +636,17 @@
         "dm_fidelity_risk_fsabre": 0.8926200104371068,
         "esp_dm_abs_error": 0.09611115497037559,
         "drift_hop_p5": 0.6758354797632106,
+        "drift_hop_p5_ci": [
+          0.6356821943743977,
+          0.7360299154946213
+        ],
         "drift_fsabre_p5": 0.8701064394474148,
         "drift_risk_mean": 0.8937540031014783,
         "drift_risk_p5": 0.8701064394474148,
+        "drift_risk_p5_ci": [
+          0.8610697524331478,
+          0.8863202980337647
+        ],
         "drift_risk_p95": 0.90822522371757,
         "drift_risk_min": 0.8610697524331478,
         "drift_risk_std": 0.011793005775873187,
@@ -656,6 +706,10 @@
           "mean_readout_error": 0.02,
           "min_recommended_shots": 242,
           "min_recommended_shots_neyman": 182,
+          "min_recommended_shots_neyman_range": [
+            181,
+            184
+          ],
           "neyman_shots": [
             856,
             215,
@@ -667,6 +721,8 @@
         "topology": "fake_7q_hetero",
         "num_qubits": 7,
         "dm_verified": true,
+        "drift_method": "esp_calibrated",
+        "fault_injected": false,
         "cx_hop_sabre": 14,
         "cx_risk_fsabre": 14,
         "esp_hop_sabre": 0.7016803521057139,
@@ -675,14 +731,22 @@
         "dm_fidelity_fsabre": 0.7959015174859445,
         "dm_fidelity_risk_fsabre": 0.7959015174859445,
         "esp_dm_abs_error": 0.1161708030343952,
-        "drift_hop_p5": 0.7603823566062832,
-        "drift_fsabre_p5": 0.7358827541960324,
-        "drift_risk_mean": 0.7969274019634595,
-        "drift_risk_p5": 0.7358827541960324,
-        "drift_risk_p95": 0.8537564186135368,
-        "drift_risk_min": 0.7194374828978147,
-        "drift_risk_std": 0.03677699062642042,
-        "drift_hop_std": 0.03240981750249857,
+        "drift_hop_p5": 0.7452809303852471,
+        "drift_hop_p5_ci": [
+          0.7240913131794185,
+          0.7737568820009106
+        ],
+        "drift_fsabre_p5": 0.7150184020829411,
+        "drift_risk_mean": 0.7972569801203,
+        "drift_risk_p5": 0.7150184020829411,
+        "drift_risk_p5_ci": [
+          0.6931986072770999,
+          0.7597606542492484
+        ],
+        "drift_risk_p95": 0.8741684193951814,
+        "drift_risk_min": 0.6931986072770999,
+        "drift_risk_std": 0.049514093325589335,
+        "drift_hop_std": 0.04202247317301075,
         "risk_layout": {
           "0": 0,
           "1": 2,
@@ -748,6 +812,10 @@
           "mean_readout_error": 0.02114285714285714,
           "min_recommended_shots": 153,
           "min_recommended_shots_neyman": 116,
+          "min_recommended_shots_neyman_range": [
+            116,
+            117
+          ],
           "neyman_shots": [
             856,
             215,
@@ -757,6 +825,7 @@
       }
     ],
     "recommended_topology": "fake_5q_drifting",
+    "drift_mode": "auto",
     "help_vs_harm": {
       "verdict": "APPLY_REM_AND_ZNE",
       "zne_helps": true,
@@ -781,6 +850,10 @@
       "mean_readout_error": 0.0196,
       "min_recommended_shots": 346,
       "min_recommended_shots_neyman": 261,
+      "min_recommended_shots_neyman_range": [
+        259,
+        263
+      ],
       "neyman_shots": [
         856,
         215,
@@ -789,5 +862,5 @@
     },
     "summary": "Best topology: fake_5q_drifting (p5 tail=90.30%, DM fid=91.37%, ZNE verdict=APPLY_REM_AND_ZNE)."
   },
-  "total_elapsed_s": 17.0
+  "total_elapsed_s": 24.27
 }

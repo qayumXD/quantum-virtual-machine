@@ -759,6 +759,7 @@ function applyPreset(presetId) {
   state.circTab = p.device ? "physical" : "logical";
   setSegmented("data-circ-tab", state.circTab);
   clearParseError();
+  setStudioStale(false);
   renderActiveTopologyGraph();
   addLog(`Loaded preset: ${p.label}`, "info");
 }

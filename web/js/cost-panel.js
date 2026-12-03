@@ -4,7 +4,7 @@ import { escapeHtml } from "./api.js";
 
 export function formatUsd(val) {
   const n = Number(val ?? 0);
-  if (!Number.isFinite(n)) return "$0.00";
+  if (!Number.isFinite(n) || n === 0) return "$0.00";
   if (n >= 100) return `$${n.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
   if (n >= 1) return `$${n.toFixed(2)}`;
   return `$${n.toFixed(4)}`;
