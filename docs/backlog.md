@@ -5,7 +5,7 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | ID | Severity | Standard / Principle | Location | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `BL-001` | High | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py#L145-L163) | **Resolved** (`ALLOWED_ORIGINS` env var; `allow_credentials=False` on wildcard) |
-| `BL-002` | High (Public deploy blocker) | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py#L252-L297), [api/app.py](../api/app.py#L510) | Open (Local browser `localStorage` is now default; gate Supabase writes behind auth + RLS before public hosting) |
+| `BL-002` | High (Multi-tenant deploy) | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py#L67-L85), [api/app.py](../api/app.py#L315-L385) | **Mitigated** (Remote persistence now disabled by default, fail-closed Bearer token auth + sanitized `503` errors enforced; add per-user Supabase JWT + RLS before multi-tenant accounts) |
 | `BL-003` | Medium | Clean Code & Automated Quality Gates | [pyproject.toml](../pyproject.toml#L31-L44), [.github/workflows/ci.yml](../.github/workflows/ci.yml#L28-L31) | Open |
 | `BL-004` | Medium | Reproducible Builds & Artifact Refresh | [docs/presentation/generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py), `docs/fyp_latex/Figures/` | Partially Resolved (`web/` is now zero-build & `test_static_client_served` passes; `.pptx` binary export & FYP LaTeX screenshot replacement remain once `python-pptx` is installed) |
 | `BL-005` | Low | Workspace Customization Hygiene (Antigravity) | [.gitignore](../.gitignore#L108) | Open |

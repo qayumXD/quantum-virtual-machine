@@ -459,3 +459,41 @@ def test_semantic_ir_errors_return_exact_line_headers():
     r3 = client.post("/run", json={"source_type": "qasm", "qasm": bad_gate_qasm2, "include_plots": False})
     assert r3.status_code == 400
     assert r3.headers.get("X-QVM-Error-Line") == "4"
+
+
+def test_remote_persistence_fails_closed_and_sanitizes_upstream_errors(monkeypatch):
+    """Remote /history and /circuits default to local mode, require Bearer auth when enabled, and sanitize 503s."""
+    import api.app as app_mod
+
+    # 1. Disabled by default -> returns empty list with local-storage notice, no upstream DNS error
+    monkeypatch.delenv("QVM_ENABLE_REMOTE_PERSISTENCE", raising=False)
+    r_hist = client.get("/history")
+    assert r_hist.status_code == 200
+    assert r_hist.json()["history"] == []
+    assert "Errno" not in r_hist.text
+
+    # 2. Enabled with mock failing Supabase -> requires valid Bearer token (401 without)
+    class _BrokenQuery:
+        def select(self, *a, **k): return self
+        def order(self, *a, **k): return self
+        def limit(self, *a, **k): return self
+        def eq(self, *a, **k): return self
+        def insert(self, *a, **k): return self
+        def execute(self): raise OSError("[Errno -2] Name or service not known: secret.supabase.co")
+
+    class _BrokenSupabase:
+        def table(self, name): return _BrokenQuery()
+
+    monkeypatch.setattr(app_mod, "supabase", _BrokenSupabase())
+    monkeypatch.setenv("QVM_ENABLE_REMOTE_PERSISTENCE", "true")
+    monkeypatch.setenv("QVM_API_TOKEN", "test-secret-token")
+
+    assert client.get("/history").status_code == 401
+    assert client.get("/circuits").status_code == 401
+    assert client.get("/history", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+    # 3. With valid token, upstream DNS failure returns sanitized 503 (never leaks Errno or host)
+    r_503 = client.get("/history", headers={"Authorization": "Bearer test-secret-token"})
+    assert r_503.status_code == 503
+    assert "Errno" not in r_503.text
+    assert "supabase.co" not in r_503.text

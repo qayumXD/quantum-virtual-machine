@@ -76,12 +76,19 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Related Terms:** OLS Variance Amplification & ESP, Qubit Routing (`SABRE` & `Risk-FSABRE`)
 - **Reference:** [AWS Braket Pricing](https://aws.amazon.com/braket/pricing/)
 
-### 11. Logical-Register Marginalization (Physical → Logical Probabilities)
+### 11. Logical-Register Marginalization (Physical → Logical Probabilities & Counts)
 - **Domain:** Quantum / Numerical
-- **Plain-English Definition:** After routing, a circuit's qubits live on arbitrary device qubits (e.g. logical `q1` on physical `P2`) and extra device qubits are idle. Marginalizing sums the $2^{N_{phys}}$ physical probabilities onto the $2^{N_{log}}$ logical outcomes using the final layout (logical → physical), tracing out unused qubits, so a routed Bell State still reads 50% |00⟩ / 50% |11⟩ (little-endian, qubit 0 = rightmost bit).
-- **Where in QVM:** `api/app.py` (`_marginalize_to_logical`, `RunResponse.logical_probabilities`), `web/js/charts-svg.js` (Logical / Physical register toggle), `src/qvm/transpiler.py` (`last_final_layout`)
+- **Plain-English Definition:** After routing, a circuit's qubits live on arbitrary device qubits (e.g. logical `q1` on physical `P2`) and extra device qubits are idle. Marginalizing sums the $2^{N_{phys}}$ physical probabilities—and projects unmeasured physical bitstring counts—onto the $2^{N_{log}}$ logical outcomes using the final layout (logical → physical), tracing out unused qubits so a routed Bell State still reads 50% |00⟩ / 50% |11⟩.
+- **Where in QVM:** `api/app.py` (`_marginalize_to_logical`, `_marginalize_counts_to_logical`, `RunResponse.logical_probabilities`, `RunResponse.logical_counts`), `web/js/charts-svg.js` (Logical / Physical register toggle), `src/qvm/transpiler.py` (`last_final_layout`)
 - **Related Terms:** Qubit Routing (`SABRE` & `Risk-FSABRE`), Statevector Simulation, Density Matrix & Kraus Operators
 - **Reference:** [Nielsen & Chuang, Quantum Computation and Quantum Information, §2.4.3 (Reduced density operator / partial trace)](https://doi.org/10.1017/CBO9780511976667)
+
+### 12. Bootstrap Confidence Interval (Non-Parametric Resampling)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Repeatedly resampling a finite set of Monte Carlo drift fidelity draws with replacement (e.g., 400 resamples) to compute an empirical 95% confidence interval around a tail quantile like $p_5$ without assuming a Gaussian distribution.
+- **Where in QVM:** `src/qvm/preflight.py` (`_bootstrap_percentile_ci`, `drift_risk_p5_ci`), `web/js/cost-panel.js`
+- **Related Terms:** Calibration Drift & TLS Spikes, OLS Variance Amplification & ESP
+- **Reference:** [Efron & Tibshirani, *An Introduction to the Bootstrap* (Stanford Statistics)](https://en.wikipedia.org/wiki/Bootstrapping_(statistics))
 
 ---
 
@@ -163,3 +170,24 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `web/index.html`, `web/styles/layout.css`, `docs/ui-checklist.md`
 - **Related Terms:** Zero-Build ES Modules & CSS Design Tokens
 - **Reference:** [W3C WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/)
+
+### 20. `AbortController` & In-Flight Request Cancellation
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Standard browser API pairing an `AbortController` with `fetch(..., { signal })` so slow or superseded HTTP requests can be cancelled immediately without updating stale UI state or flashing false errors.
+- **Where in QVM:** `web/js/api.js` (`requestJson`), `web/js/app.js` (`handleRun`, `handlePreflight`)
+- **Related Terms:** ARIA Live Regions & Reflow (WCAG 2.2)
+- **Reference:** [MDN Web Docs — AbortController](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)
+
+### 21. Parser Position Propagation (`propagate_positions`)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Attaching source `(line, column)` spans to Abstract Syntax Tree nodes during grammar parsing so semantic and IR validation errors (such as unknown gates or out-of-range qubits) point to exact editor lines rather than failing without context.
+- **Where in QVM:** `src/qvm/qasm3_parser.py` (`_CACHED_PARSER`, `_node_pos`), `src/qvm/parser.py`, `src/qvm/exceptions.py` (`QVMParseError`), `api/app.py` (`_raise_parse_http_error`)
+- **Related Terms:** LALR(1) Grammar & Parser, Domain Exception Hierarchy
+- **Reference:** [Lark Parsing Toolkit — Tree Meta & Position Propagation](https://lark-parser.readthedocs.io/en/latest/classes.html#meta)
+
+### 22. Fail-Closed Auth Gate & Sanitized Error Handling (`HTTP 401` / `503`)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Denying access by default unless credentials are explicitly verified (`hmac.compare_digest`), and converting internal upstream errors (such as DNS or database failures) into generic client-safe `503 Service Unavailable` messages while logging full diagnostics server-side.
+- **Where in QVM:** `api/app.py` (`_is_remote_persistence_enabled`, `_require_persistence_auth`, `/circuits`, `/history`)
+- **Related Terms:** Row-Level Security (RLS), Twelve-Factor Configuration
+- **Reference:** [OWASP API Security Top 10 — Broken Access Control & Improper Error Handling](https://owasp.org/API-Security/)

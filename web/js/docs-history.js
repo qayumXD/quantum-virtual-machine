@@ -306,28 +306,31 @@ export function renderSafeMarkdown(mdText) {
 }
 
 export async function renderHistoryView(readerTitleEl, readerBodyEl) {
-  readerTitleEl.textContent = "Run History (Local-First + Optional Backend Sync)";
+  readerTitleEl.textContent = "Run History (Local Browser Storage)";
   const localRuns = loadLocalHistory();
   let remoteRuns = [];
-  let remoteStatus = "Offline / Local Browser Storage Active";
+  let remoteStatus = "Local browser storage active (runs stay private to this browser).";
 
   try {
     const res = await api.history(30);
     if (Array.isArray(res.history) && res.history.length) {
-      remoteRuns = res.history.map((r) => ({ ...r, source: "supabase" }));
-      remoteStatus = `Connected to Supabase (${remoteRuns.length} remote runs)`;
+      remoteRuns = res.history.map((r) => ({ ...r, source: "remote" }));
+      remoteStatus = `Connected to remote store (${remoteRuns.length} synced runs) + ${localRuns.length} local runs.`;
     } else if (res.warning) {
-      remoteStatus = `${res.warning} — showing local browser history`;
+      remoteStatus = "Local browser storage active — remote sync is disabled on this server.";
     }
   } catch (err) {
-    remoteStatus = `Backend history unavailable (${err.message}) — showing local browser history`;
+    remoteStatus =
+      err.status === 401
+        ? "Local browser storage active (remote sync requires an API token)."
+        : "Local browser storage active (remote history store unavailable).";
   }
 
   const combined = [...localRuns, ...remoteRuns];
   if (!combined.length) {
     readerBodyEl.innerHTML = `
-      <div class="alert alert-warn" style="margin-bottom:14px;">${escapeHtml(remoteStatus)}</div>
-      <div class="empty-state">No runs recorded yet. Execute a circuit in <strong>Studio</strong> to start building your local cost-savings ledger.</div>
+      <p class="helper-hint">${escapeHtml(remoteStatus)}</p>
+      <div class="empty-state">No manual runs recorded yet. Execute a circuit in <strong>Studio</strong> to start building your local run ledger.</div>
     `;
     return;
   }

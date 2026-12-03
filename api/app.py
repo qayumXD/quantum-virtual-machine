@@ -1,7 +1,9 @@
 # FastAPI backend for QVM with OpenQASM 3.0, MPS, Density Matrix, Drift Routing, ZNE/REM, and QPU Cost Engine
 
 import base64
+import hmac
 import io
+import logging
 import os
 import re
 import time
@@ -14,7 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from lark.exceptions import UnexpectedInput
@@ -49,6 +51,8 @@ except ImportError:
 
 load_dotenv()
 
+logger = logging.getLogger("qvm.api")
+
 QVM_VERSION = "0.5.1"
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DOCS_DIR = (_REPO_ROOT / "web" / "docs-content").resolve()
@@ -60,6 +64,26 @@ supabase: Client | None = None
 
 if supabase_url and supabase_key and create_client is not None:
     supabase = create_client(supabase_url, supabase_key)
+
+
+def _is_remote_persistence_enabled() -> bool:
+    """Remote Supabase persistence is opt-in so hosted demos default to local browser storage."""
+    return os.environ.get("QVM_ENABLE_REMOTE_PERSISTENCE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _require_persistence_auth(authorization: Optional[str]) -> None:
+    """Enforce Bearer token auth (fail-closed, OWASP A01) whenever remote persistence is active."""
+    expected = os.environ.get("QVM_API_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=401,
+            detail="Remote persistence requires QVM_API_TOKEN authentication to be configured.",
+        )
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer authentication token.")
+    provided = authorization[len("Bearer ") :].strip()
+    if not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Invalid authentication token.")
 
 
 class RunRequest(BaseModel):
@@ -217,6 +241,7 @@ def health():
         "status": "ok",
         "version": QVM_VERSION,
         "supabase_configured": supabase is not None,
+        "remote_persistence_enabled": bool(supabase is not None and _is_remote_persistence_enabled()),
     }
 
 
@@ -296,10 +321,14 @@ def get_doc(slug: str):
 
 
 @app.get("/circuits")
-def list_circuits(category: Optional[str] = None):
-    """Retrieve circuit library from Supabase."""
-    if supabase is None:
-        return {"circuits": [], "warning": "Supabase not configured"}
+def list_circuits(
+    category: Optional[str] = None,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Retrieve circuit library from Supabase (opt-in + Bearer auth; fail-closed sanitized errors)."""
+    if supabase is None or not _is_remote_persistence_enabled():
+        return {"circuits": [], "warning": "Remote persistence disabled — using local browser storage"}
+    _require_persistence_auth(authorization)
 
     query = supabase.table("circuit_library").select("*").order("created_at", desc=True)
     if category:
@@ -308,29 +337,48 @@ def list_circuits(category: Optional[str] = None):
     try:
         res = query.execute()
         return {"circuits": res.data}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        logger.warning("Remote circuit_library query failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Remote circuit library is temporarily unavailable. Local browser storage remains active.",
+        )
 
 
 @app.post("/circuits")
-def save_circuit(req: CircuitSaveRequest):
-    """Save a new circuit to the library."""
-    if supabase is None:
-        return {"error": "Supabase not configured"}
+def save_circuit(
+    req: CircuitSaveRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Save a new circuit to the remote library (opt-in + Bearer auth)."""
+    if supabase is None or not _is_remote_persistence_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="Remote circuit persistence is disabled. Circuits are stored locally in your browser.",
+        )
+    _require_persistence_auth(authorization)
 
     try:
         res = supabase.table("circuit_library").insert(req.model_dump()).execute()
         return {"status": "success", "data": res.data[0]}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        logger.warning("Remote circuit_library insert failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Remote circuit library is temporarily unavailable.",
+        )
 
 
 @app.get("/history")
-def list_history(limit: int = 20):
-    """Retrieve recent simulation runs from Supabase."""
+def list_history(
+    limit: int = 20,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Retrieve recent simulation runs from Supabase (opt-in + Bearer auth; fail-closed sanitized errors)."""
     safe_limit = max(1, min(100, int(limit)))
-    if supabase is None:
-        return {"history": [], "warning": "Supabase not configured"}
+    if supabase is None or not _is_remote_persistence_enabled():
+        return {"history": [], "warning": "Remote persistence disabled — using local browser storage"}
+    _require_persistence_auth(authorization)
 
     try:
         res = (
@@ -341,8 +389,12 @@ def list_history(limit: int = 20):
             .execute()
         )
         return {"history": res.data}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        logger.warning("Remote simulation_runs query failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Remote run history is temporarily unavailable. Local browser storage remains active.",
+        )
 
 
 def fig_to_base64(fig):
@@ -740,7 +792,7 @@ def run(req: RunRequest):
         warnings=warnings_list,
     )
 
-    if supabase is not None:
+    if supabase is not None and _is_remote_persistence_enabled():
         try:
             run_data = {
                 "circuit_qasm": req.qasm if req.source_type == "qasm" else "json",
@@ -758,8 +810,8 @@ def run(req: RunRequest):
                 "execution_time_ms": exec_ms,
             }
             supabase.table("simulation_runs").insert(run_data).execute()
-        except Exception as e:
-            print(f"Supabase logging error: {e}")
+        except Exception as exc:
+            logger.warning("Remote simulation_runs insert failed: %s", exc)
 
     return response
 
