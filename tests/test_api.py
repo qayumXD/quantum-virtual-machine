@@ -374,3 +374,53 @@ def test_marginalize_to_logical_matches_unrouted_ideal_under_swaps():
         phys = np.abs(sim.simulate(routed)[0]) ** 2
         logical = _marginalize_to_logical(phys, tr.last_final_layout, routed.num_qubits, qc.num_qubits)
         assert np.allclose(logical, ideal, atol=1e-12)
+
+
+def test_unmeasured_routed_run_projects_logical_counts():
+    """Unmeasured routed circuits expose both physical counts and logical_counts projected via layout."""
+    qasm = """OPENQASM 3.0;
+qubit[3] q;
+bit[3] c;
+x q[0];
+h q[1];
+cx q[1], q[2];
+"""
+    resp = client.post("/run", json={
+        "source_type": "qasm", "qasm": qasm, "engine": "density_matrix", "shots": 256,
+        "seed": 42, "transpile": True, "routing": "risk_fsabre", "device_backend": "fake_5q_drifting",
+        "include_plots": False,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["nqubits"] == 5
+    assert {len(k) for k in data["counts"]} == {5}
+    assert {len(k) for k in data["logical_counts"]} == {3}
+    assert sum(data["logical_counts"].values()) == 256
+    # Logical q[0]=1, q[1]==q[2] dominates ("100" and "111" in q0..q2 sample order)
+    assert data["logical_counts"].get("100", 0) + data["logical_counts"].get("111", 0) > 190
+
+
+def test_teleportation_statevector_with_device_noise_succeeds():
+    """Dynamic QASM 3 control flow runs cleanly under statevector Monte Carlo noise trajectories."""
+    teleport = """OPENQASM 3.0;
+qubit[3] q;
+bit[2] c;
+h q[0];
+h q[1];
+cx q[1], q[2];
+cx q[0], q[1];
+h q[0];
+c[0] = measure q[0];
+c[1] = measure q[1];
+if (c[1] == 1) { x q[2]; }
+if (c[0] == 1) { z q[2]; }
+"""
+    resp = client.post("/run", json={
+        "source_type": "qasm", "qasm": teleport, "engine": "statevector", "shots": 64,
+        "seed": 42, "transpile": True, "routing": "risk_fsabre", "device_backend": "fake_5q_drifting",
+        "include_plots": False,
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["esp_estimate"] is not None
+    assert data["noise_summary"] is not None

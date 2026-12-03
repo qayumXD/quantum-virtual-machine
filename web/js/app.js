@@ -215,15 +215,52 @@ function setSegmented(attr, value) {
   });
 }
 
+function isDynamicCircuit(data) {
+  const ops = data?.logical_operations || [];
+  let lastExec = -1;
+  ops.forEach((op, idx) => {
+    if (op.name !== "measure" && op.name !== "barrier") lastExec = idx;
+  });
+  return ops.some(
+    (op, idx) =>
+      Boolean(op.condition) ||
+      op.name === "jump" ||
+      op.name === "classical_op" ||
+      (op.name === "measure" && idx < lastExec)
+  );
+}
+
+function pickRealisticNoiseDevice(nQubits) {
+  const n = Math.max(1, Number(nQubits) || 1);
+  if (n <= 5) return REALISTIC_NOISE.device;
+  const candidates = (state.devices || [])
+    .filter((d) => Number(d.num_qubits) >= n)
+    .sort((a, b) => Number(a.num_qubits) - Number(b.num_qubits));
+  if (candidates.length) return candidates[0].id;
+  if (n <= 7) return "heavy_hex_7q_drift";
+  return null;
+}
+
+function countsDifferFromLogical(data) {
+  if (!data?.counts || !data?.logical_counts) return false;
+  const physKeys = Object.keys(data.counts);
+  const logKeys = Object.keys(data.logical_counts);
+  if (!physKeys.length || !logKeys.length) return false;
+  if (physKeys.length !== logKeys.length) return true;
+  return physKeys[0].length !== logKeys[0].length || physKeys.some((k) => data.counts[k] !== data.logical_counts[k]);
+}
+
 function syncRegisterToggle(data) {
-  // Sampled counts are keyed by classical bits (already logical); Physical only differs after routing.
-  const physicalDiffers = !isIdentityRouting(data);
+  const physicalDiffers =
+    state.distTab === "counts" ? countsDifferFromLogical(data) : !isIdentityRouting(data);
   const physBtn = document.querySelector("[data-reg-tab='physical']");
-  physBtn.disabled = state.distTab === "counts" || !physicalDiffers;
-  physBtn.title = state.distTab === "counts"
-    ? "Sampled counts are keyed by your classical bits"
-    : physicalDiffers
-      ? "Probabilities over every qubit of the hardware device"
+  physBtn.disabled = !physicalDiffers;
+  physBtn.title = physicalDiffers
+    ? state.distTab === "counts"
+      ? "Sampled shot counts over every physical qubit of the hardware device"
+      : "Probabilities over every qubit of the hardware device"
+    : state.distTab === "counts"
+      ? "Same as Logical: counts are already over your measured or logical qubits"
       : "Same as Logical: this run was not mapped onto extra device qubits";
   if (physBtn.disabled && state.regTab === "physical") {
     state.regTab = "logical";
@@ -234,37 +271,73 @@ function syncRegisterToggle(data) {
 function renderNoiseMode(data) {
   const badge = $("noise-mode-badge");
   const noisy = Boolean(data.noise_summary);
-  const device = $("cfg-device").value;
+  const snap = data._params || {};
+  const device = snap.device ?? "";
+  const staleness = Number.isFinite(snap.stalenessHours) ? snap.stalenessHours : Number($("cfg-staleness").value);
   const shown = state.distTab === "counts" ? `${data.counts ? "sampled" : "no"} shots` : "exact";
+  const n = Number(data.logical_nqubits || data.nqubits || 0);
+  const targetDevice = pickRealisticNoiseDevice(n);
+  const stepBtn = $("btn-noise-step");
+
   if (noisy) {
     badge.className = "badge badge-warn";
     badge.textContent = `Noisy · ${device || "custom channels"}`;
     $("noise-step-text").textContent = device
-      ? `Noisy simulation on ${device} (calibration ${Number($("cfg-staleness").value).toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
+      ? `Noisy simulation on ${device} (calibration ${staleness.toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
       : "Noisy simulation with your custom noise channels.";
-    $("btn-noise-step").textContent = "Back to ideal";
+    stepBtn.textContent = "Back to ideal";
+    stepBtn.disabled = false;
+    stepBtn.title = "Clear noise channels and re-run on the exact ideal statevector";
   } else {
     badge.className = "badge badge-success";
     badge.textContent = `Ideal · ${shown}`;
-    $("noise-step-text").textContent =
-      `Ideal simulation: no hardware noise. See what a calibration-drifting 5-qubit device (${REALISTIC_NOISE.device}) does to this circuit.`;
-    $("btn-noise-step").textContent = "Add realistic noise";
+    if (targetDevice) {
+      const dynNote = isDynamicCircuit(data) ? " (Monte Carlo trajectories for dynamic control flow)" : "";
+      $("noise-step-text").textContent =
+        `Ideal simulation: no hardware noise. See what ${targetDevice} does to this circuit${dynNote}.`;
+      stepBtn.textContent = "Add realistic noise";
+      stepBtn.disabled = false;
+      stepBtn.title = `Run on ${targetDevice} with hardware noise and routing`;
+    } else {
+      $("noise-step-text").textContent =
+        `Ideal simulation (${n} qubits): built-in noisy device profiles support up to 7 qubits; adjust manual noise channels below to add noise.`;
+      stepBtn.textContent = "Add realistic noise";
+      stepBtn.disabled = true;
+      stepBtn.title = "Built-in hardware calibration profiles cover up to 7 qubits";
+    }
   }
-  $("btn-noise-step").dataset.target = noisy ? "ideal" : "noisy";
+  stepBtn.dataset.target = noisy ? "ideal" : "noisy";
   $("noise-step-row").classList.remove("is-hidden");
 }
 
 function applyNoiseStep(target) {
   if (target === "noisy") {
     const n = Number(state.lastRun?.logical_nqubits || estimateQubitAndGateCounts($("circuit-editor").value).qubits) || 0;
-    $("cfg-device").value = REALISTIC_NOISE.device;
-    if (n > 0 && n <= REALISTIC_NOISE.maxDmQubits) $("cfg-engine").value = REALISTIC_NOISE.engine;
+    const targetDevice = pickRealisticNoiseDevice(n);
+    if (!targetDevice) {
+      addLog(`No built-in noisy device profile supports ${n} qubits (max 7Q).`, "error");
+      return;
+    }
+    const dynamic = isDynamicCircuit(state.lastRun);
+    $("cfg-device").value = targetDevice;
+    if (dynamic) {
+      $("cfg-engine").value = "statevector";
+    } else if (n > 0 && n <= REALISTIC_NOISE.maxDmQubits) {
+      $("cfg-engine").value = REALISTIC_NOISE.engine;
+    } else {
+      $("cfg-engine").value = "statevector";
+    }
     $("cfg-transpile").checked = true;
-    addLog(`Added realistic noise: ${REALISTIC_NOISE.device} on ${$("cfg-engine").value}.`, "info");
+    state.circTab = "physical";
+    setSegmented("data-circ-tab", "physical");
+    addLog(`Added realistic noise: ${targetDevice} on ${$("cfg-engine").value}.`, "info");
   } else {
     $("cfg-device").value = "";
     $("cfg-engine").value = "statevector";
+    $("cfg-zne").checked = false;
     ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
+    state.circTab = "logical";
+    setSegmented("data-circ-tab", "logical");
     addLog("Switched back to the ideal (noiseless) simulation.", "info");
   }
   renderActiveTopologyGraph();
@@ -276,14 +349,20 @@ function renderStudioResults() {
   if (!data) return;
 
   renderWarnings(data.warnings || []);
+  const snap = data._params || {};
+  const snapEngine = snap.engine || $("cfg-engine").value;
+  const snapDevice = snap.device || "";
+  const snapStaleness = Number.isFinite(snap.stalenessHours) ? snap.stalenessHours : Number($("cfg-staleness").value);
 
   // KPI 1: ESP
   if (data.esp_estimate != null) {
     $("kpi-esp").textContent = `${(data.esp_estimate * 100).toFixed(1)}%`;
-    $("kpi-esp-sub").textContent = `${data.execution_time_ms.toFixed(1)} ms · ${$("cfg-engine").value}`;
+    $("kpi-esp-sub").textContent = snapDevice
+      ? `${snapDevice} · ${snapStaleness.toFixed(1)}h cal · ${data.execution_time_ms.toFixed(0)} ms`
+      : `Custom noise · ${data.execution_time_ms.toFixed(1)} ms · ${snapEngine}`;
   } else {
     $("kpi-esp").textContent = "N/A";
-    $("kpi-esp-sub").textContent = "Ideal · no noise model";
+    $("kpi-esp-sub").textContent = `Ideal · no noise model (${data.execution_time_ms.toFixed(0)} ms)`;
   }
 
   // KPI 2: Expectation
@@ -292,7 +371,7 @@ function renderStudioResults() {
     $("kpi-exp-sub").textContent = `Raw: ${Number(data.expectation_value).toFixed(4)} (ZNE active)`;
   } else if (data.expectation_value != null) {
     $("kpi-exp").textContent = Number(data.expectation_value).toFixed(4);
-    $("kpi-exp-sub").textContent = "Raw noisy/ideal expectation";
+    $("kpi-exp-sub").textContent = data.noise_summary ? "Raw noisy expectation" : "Exact ideal expectation";
   } else {
     $("kpi-exp").textContent = "—";
     $("kpi-exp-sub").textContent = "Set Pauli observable";
@@ -395,6 +474,11 @@ async function handleRun() {
   addLog(`Running ${payload.engine} (${payload.shots} shots, device=${payload.device_backend || "ideal"})...`);
   try {
     const data = await api.run(payload);
+    data._params = {
+      device: payload.device_backend || "",
+      stalenessHours: Number(payload.staleness_hours),
+      engine: payload.engine,
+    };
     state.lastRun = data;
 
     const selectedPid = $("cfg-provider").value;
@@ -532,6 +616,8 @@ function applyPreset(presetId) {
   $("cfg-shots").value = String(p.shots);
   $("cfg-pauli").value = p.pauli;
   $("cfg-zne").checked = Boolean(p.zne);
+  state.circTab = p.device ? "physical" : "logical";
+  setSegmented("data-circ-tab", state.circTab);
   clearParseError();
   renderActiveTopologyGraph();
   addLog(`Loaded preset: ${p.label}`, "info");

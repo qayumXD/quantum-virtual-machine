@@ -104,6 +104,7 @@ class RunResponse(BaseModel):
     circuit_plot: Optional[str] = None
     histogram_plot: Optional[str] = None
     counts: Optional[dict] = None
+    logical_counts: Optional[dict] = None
     openqasm2: Optional[str] = None
     expectation_value: Optional[float] = None
     noise_summary: Optional[str] = None
@@ -701,6 +702,13 @@ def run(req: RunRequest):
         circuit_plot=circuit_b64,
         histogram_plot=hist_b64,
         counts=counts,
+        logical_counts=_marginalize_counts_to_logical(
+            counts,
+            routing_layout,
+            qc.num_qubits,
+            logical_nqubits,
+            has_explicit_measure=bool(Simulator._extract_measured_qubits(qc)),
+        ),
         openqasm2=openqasm2_out,
         expectation_value=exp_val,
         noise_summary=noise_summary,
@@ -760,6 +768,40 @@ def _marginalize_to_logical(
         log_idx |= ((idx >> pq) & 1) << lq
     np.add.at(out, log_idx, p)
     return list(map(float, out))
+
+
+def _marginalize_counts_to_logical(
+    counts: Optional[Dict[str, int]],
+    layout: Optional[Dict[int, int]],
+    n_phys: int,
+    n_log: int,
+    *,
+    has_explicit_measure: bool,
+) -> Optional[Dict[str, int]]:
+    """Project sampled physical-register bitstrings onto the logical register.
+
+    When a circuit has explicit ``measure`` statements, ``sample()`` already emits bitstrings
+    over those measured qubits (in declaration/measurement order). When a routed circuit has
+    no explicit ``measure``, ``sample()`` measures all ``0..n_phys-1`` physical qubits so
+    character ``pq`` corresponds to physical qubit ``pq``; this helper projects each bitstring
+    onto logical qubits ``0..n_log-1`` using ``layout[lq] -> pq``.
+    """
+    if not counts:
+        return counts
+    if has_explicit_measure or not layout or n_log <= 0:
+        return dict(counts)
+    if n_phys == n_log and all(int(k) == int(v) for k, v in layout.items()):
+        return dict(counts)
+    ordered_phys = [int(layout[lq]) for lq in range(n_log) if lq in layout]
+    if len(ordered_phys) != n_log:
+        return dict(counts)
+    out: Dict[str, int] = {}
+    for bits, cnt in counts.items():
+        if len(bits) != n_phys:
+            return dict(counts)
+        log_bits = "".join(bits[pq] for pq in ordered_phys)
+        out[log_bits] = out.get(log_bits, 0) + int(cnt)
+    return out
 
 
 def _resolve_device_and_noise(req: RunRequest, num_qubits: int) -> Tuple[Optional[DeviceBackend], Optional[NoiseModel]]:

@@ -20,7 +20,9 @@ export function renderDistributionChart(container, runData, mode = "probs", regi
   let isCounts = mode === "counts";
 
   if (isCounts) {
-    const counts = runData.counts;
+    const useLogicalCounts =
+      register === "logical" && runData.logical_counts && Object.keys(runData.logical_counts).length > 0;
+    const counts = useLogicalCounts ? runData.logical_counts : runData.counts;
     if (!counts || !Object.keys(counts).length) {
       container.innerHTML = `<div class="empty-state">No sampled shot counts (set <strong>Shots &gt; 0</strong> and re-run).</div>`;
       return;
