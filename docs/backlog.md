@@ -7,7 +7,7 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | `BL-001` | High | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py#L145-L163) | **Resolved** (`ALLOWED_ORIGINS` env var; `allow_credentials=False` on wildcard) |
 | `BL-002` | High (Multi-tenant deploy) | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py#L67-L85), [api/app.py](../api/app.py#L315-L385) | **Mitigated** (Remote persistence now disabled by default, fail-closed Bearer token auth + sanitized `503` errors enforced; add per-user Supabase JWT + RLS before multi-tenant accounts) |
 | `BL-003` | Medium | Clean Code & Automated Quality Gates | [pyproject.toml](../pyproject.toml#L36-L84), [.github/workflows/ci.yml](../.github/workflows/ci.yml#L27-L41) | **Resolved** (`ruff`, `mypy`, `node --check web/js/*.js`, and full `pytest tests/` including `test_api.py` configured in `[dev]` and CI) |
-| `BL-004` | Medium | Reproducible Builds & Artifact Refresh | [docs/presentation/generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py), `docs/fyp_latex/Figures/` | **Partially Resolved** (All 5 live Workbench screenshots refreshed in `docs/fyp_latex/Figures/`; `.pptx` binary re-export awaits `python-pptx`) |
+| `BL-004` | Medium | Reproducible Builds & Artifact Refresh | [docs/presentation/generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py), `docs/fyp_latex/Figures/` | **Resolved** (All 5 live Workbench screenshots refreshed in `docs/fyp_latex/Figures/`, and both 10-slide `t1`/`t2` `.pptx` decks regenerated cleanly via `uv` with v0.5.1 metrics + live UI showcase) |
 | `BL-005` | Low | Workspace Customization Hygiene (Antigravity) | [.gitignore](../.gitignore#L108) | **Resolved** (Legacy Aug 23 `.agents/` scratch runs removed and merged `feat/truthful-landing` local branch deleted) |
 | `BL-006` | Medium | Empirical Runtime Pricing Calibration | [src/qvm/pricing_catalog.json](../src/qvm/pricing_catalog.json), [src/qvm/cost.py](../src/qvm/cost.py) | Open (Calibrate IBM Quantum & Azure Rigetti active-second range bounds empirically against live `job.metrics()["usage"]["quantum_seconds"]` logs) |
 
@@ -28,8 +28,8 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 ### `BL-004` — Regenerate `.pptx` Binary Decks & Refresh FYP LaTeX Figures
 - **Severity:** Medium
 - **Standard / Principle:** Reproducible Build & Scientific Integrity (`AGENTS.md` §3)
-- **Plain-English Explanation:** Offline environment lacks `python-pptx`, so the Oct 15 `.pptx` binaries in `docs/presentation/` still need re-exporting from the updated scripts; synthetic thesis mockups (`ui_telemetry_history.png`, `ui_error_validation.png`) should be swapped for the live redesigned UI screenshots.
-- **Proposed Fix:** Run `python3 docs/presentation/generate_pptx_t1.py` and `generate_pptx_t2.py` with `python-pptx` installed, and copy verified redesigned UI screenshots into `docs/fyp_latex/Figures/`.
+- **Plain-English Explanation:** Updated both [generate_pptx_t1.py](../docs/presentation/generate_pptx_t1.py) and [generate_pptx_t2.py](../docs/presentation/generate_pptx_t2.py) to v0.5.1 facts (`268` tests, Cloud QPU Cost Gatekeeper, zero-build UI + Slide 10 live screenshots) and regenerated both 10-slide `.pptx` binaries via isolated `uv`, alongside refreshing the 5 live Workbench figures in `docs/fyp_latex/Figures/`.
+- **Resolution:** Complete locally (artifacts in `docs/presentation/` and `docs/fyp_latex/` remain intentionally gitignored per `.gitignore`).
 
 ### `BL-005` — Clean Up Gitignored `.agents/` Legacy Logs
 - **Severity:** Low
