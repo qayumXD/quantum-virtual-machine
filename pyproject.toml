@@ -35,6 +35,8 @@ viz = ["matplotlib>=3.5"]
 server = ["fastapi>=0.109", "uvicorn>=0.23", "python-dotenv>=1.0", "supabase>=2.3"]
 dev = [
     "pytest>=7",
+    "ruff>=0.6",
+    "mypy>=1.10",
     "matplotlib>=3.5",
     "fastapi>=0.109",
     "uvicorn>=0.23",
@@ -66,3 +68,17 @@ filterwarnings = [
     "ignore::pytest.PytestUnraisableExceptionWarning",
     "ignore:.*StarletteDeprecationWarning.*",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# Gate on syntax, undefined names, and critical runtime lint errors without noisy legacy churn.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "silent"
+check_untyped_defs = false

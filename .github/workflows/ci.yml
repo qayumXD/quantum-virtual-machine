@@ -24,8 +24,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,qiskit,cirq]"
 
-      - name: Unit + interop tests
-        run: python -m pytest tests/ -q --ignore=tests/test_api.py
+      - name: Lint (ruff critical checks)
+        run: ruff check src/ api/ tests/
+
+      - name: Type-check (mypy core modules)
+        run: mypy src/qvm/exceptions.py src/qvm/cost.py
+
+      - name: Web JS syntax check
+        run: for f in web/js/*.js; do node --check "$f" || exit 1; done
+
+      - name: Unit, API & interop tests
+        run: python -m pytest tests/ -q
 
       - name: Algorithm audit (textbook + real-world corpus)
         run: python -m benchmarks.run_audit

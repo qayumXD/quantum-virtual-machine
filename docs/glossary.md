@@ -157,10 +157,10 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Related Terms:** Schema Input Validation (Pydantic)
 - **Reference:** [OWASP Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal)
 
-### 18. Zero-Build ES Modules (ESM) & CSS Custom Property Design Tokens
+### 18. Zero-Build ES Modules (ESM) & Design System Specification (`DESIGN.md`)
 - **Domain:** Software Engineering / Security
-- **Plain-English Definition:** Shipping modular browser-native JavaScript (`<script type="module">`) and semantic CSS variables (`--bg-surface`, `--accent`) with zero npm bundler or build pipeline, enabling instant offline execution and accessible Light/Dark theme switching.
-- **Where in QVM:** `web/index.html`, `web/styles/tokens.css`, `web/js/*.js`
+- **Plain-English Definition:** Shipping modular browser-native JavaScript (`<script type="module">`) alongside normative design tokens (`PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, and CSS variables `--bg-surface`, `--accent`, `--text-xs`) with zero npm bundler or external CDN, enabling instant offline execution and verifiable visual consistency.
+- **Where in QVM:** `PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, `web/index.html`, `web/styles/tokens.css`, `web/js/*.js`
 - **Related Terms:** ARIA Live Regions & Reflow (WCAG 2.2)
 - **Reference:** [MDN Web Docs — JavaScript Modules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules)
 
