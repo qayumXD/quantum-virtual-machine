@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T08:20:00Z",
+  "title": "Design System: QVM Workbench",
+  "extensions": {
+    "colorMeta": {
+      "cryostat-blue": {
+        "role": "primary",
+        "displayName": "Cryostat Blue",
+        "canonical": "#1d63ed",
+        "tonalRamp": [
+          "oklch(22% 0.09 262)",
+          "oklch(32% 0.14 262)",
+          "oklch(44% 0.19 262)",
+          "oklch(54% 0.22 262)",
+          "oklch(65% 0.18 262)",
+          "oklch(76% 0.13 262)",
+          "oklch(87% 0.07 262)",
+          "oklch(95% 0.02 262)"
+        ]
+      },
+      "cryostat-cyan": {
+        "role": "secondary",
+        "displayName": "Telemetry Cyan",
+        "canonical": "#22d3ee",
+        "tonalRamp": [
+          "oklch(22% 0.05 205)",
+          "oklch(34% 0.08 205)",
+          "oklch(48% 0.11 205)",
+          "oklch(64% 0.13 205)",
+          "oklch(78% 0.13 205)",
+          "oklch(86% 0.09 205)",
+          "oklch(92% 0.05 205)",
+          "oklch(96% 0.02 205)"
+        ]
+      },
+      "obsidian-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Canvas",
+        "canonical": "#090b0f",
+        "tonalRamp": [
+          "oklch(14% 0.01 255)",
+          "oklch(20% 0.015 255)",
+          "oklch(28% 0.02 255)",
+          "oklch(42% 0.025 255)",
+          "oklch(58% 0.025 255)",
+          "oklch(74% 0.02 255)",
+          "oklch(88% 0.01 255)",
+          "oklch(96% 0.005 255)"
+        ]
+      },
+      "telemetry-pass": {
+        "role": "semantic",
+        "displayName": "Telemetry Pass",
+        "canonical": "#34d399",
+        "tonalRamp": [
+          "oklch(22% 0.06 162)",
+          "oklch(34% 0.09 162)",
+          "oklch(48% 0.12 162)",
+          "oklch(62% 0.14 162)",
+          "oklch(76% 0.14 162)",
+          "oklch(85% 0.10 162)",
+          "oklch(92% 0.05 162)",
+          "oklch(96% 0.02 162)"
+        ]
+      },
+      "telemetry-warn": {
+        "role": "semantic",
+        "displayName": "Telemetry Caution",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "oklch(25% 0.06 82)",
+          "oklch(38% 0.09 82)",
+          "oklch(52% 0.12 82)",
+          "oklch(68% 0.15 82)",
+          "oklch(82% 0.16 82)",
+          "oklch(88% 0.11 82)",
+          "oklch(93% 0.06 82)",
+          "oklch(97% 0.02 82)"
+        ]
+      },
+      "telemetry-fault": {
+        "role": "semantic",
+        "displayName": "Telemetry Fault",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "oklch(24% 0.08 24)",
+          "oklch(36% 0.12 24)",
+          "oklch(48% 0.16 24)",
+          "oklch(62% 0.18 24)",
+          "oklch(72% 0.16 24)",
+          "oklch(82% 0.11 24)",
+          "oklch(90% 0.06 24)",
+          "oklch(96% 0.02 24)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Docs Display", "purpose": "Top-level documentation titles in Read mode." },
+      "headline": { "displayName": "Verdict Headline", "purpose": "Brand title and Pre-Flight Go/Caution/Block verdict headlines." },
+      "title": { "displayName": "Panel Title", "purpose": "Sentence-case panel headers and primary controls." },
+      "body": { "displayName": "Workspace Body", "purpose": "General UI descriptions and status messages." },
+      "prose": { "displayName": "Tutorial Prose", "purpose": "Long-form guides constrained to 70ch max measure." },
+      "label": { "displayName": "Functional Label", "purpose": "Form labels, table headers, KPI subtitles, and badges (12px floor)." },
+      "data": { "displayName": "Tabular Telemetry", "purpose": "QASM code, probabilities, bitstrings, expectations, and USD figures." }
+    },
+    "shadows": [
+      {
+        "name": "modal-elevation",
+        "value": "0 18px 40px rgba(0, 0, 0, 0.55)",
+        "purpose": "Reserved exclusively for the borderless native Export <dialog> modal over a dimmed scrim."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "150ms ease",
+        "purpose": "Hover, active, focus, and opacity transitions on buttons, tabs, and SVG edges."
+      },
+      {
+        "name": "spinner-linear",
+        "value": "800ms linear infinite",
+        "purpose": "Inline Pre-Flight progress indicator while computation is in flight."
+      }
+    ],
+    "breakpoints": [
+      { "name": "srs-min", "value": "1180px" },
+      { "name": "tablet", "value": "920px" },
+      { "name": "mobile", "value": "560px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary execution trigger (Run Simulation, Apply Recommended Config).",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Run Simulation</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: var(--radius-sm, 6px); border: 1px solid var(--accent, #1d63ed); background: var(--accent, #1d63ed); color: #ffffff; font-family: var(--font-sans, sans-serif); font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease; } .ds-btn-primary:hover { background: var(--accent-hover, #1652c9); border-color: var(--accent-hover, #1652c9); } .ds-btn-primary:focus-visible { outline: 2px solid var(--border-focus, #60a5fa); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Control Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral utility button for Import, Export, Cancel, and Reset actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Export Circuit</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: var(--radius-sm, 6px); border: 1px solid var(--border-control, #5c6c84); background: var(--bg-elevated, #171d28); color: var(--text-primary, #f1f5f9); font-family: var(--font-sans, sans-serif); font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s ease; } .ds-btn-secondary:hover { background: var(--bg-hover, #1f2736); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--border-focus, #60a5fa); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented View Toggle",
+      "kind": "nav",
+      "refersTo": "button-secondary",
+      "description": "Compact toggle for switching Logical/Physical registers or Analytical/Sampled views.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Register\"><button type=\"button\" class=\"ds-seg-btn is-active\" aria-pressed=\"true\">Logical</button><button type=\"button\" class=\"ds-seg-btn\" aria-pressed=\"false\">Physical</button></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-canvas, #090b0f); border: 1px solid var(--border-subtle, #2b3547); border-radius: var(--radius-sm, 6px); } .ds-seg-btn { border: 0; background: transparent; color: var(--text-muted, #94a3b8); font-family: var(--font-sans, sans-serif); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 4px; cursor: pointer; } .ds-seg-btn:hover { color: var(--text-primary, #f1f5f9); } .ds-seg-btn.is-active { background: var(--bg-elevated, #171d28); color: var(--text-primary, #f1f5f9); } .ds-seg-btn:focus-visible { outline: 2px solid var(--border-focus, #60a5fa); outline-offset: 1px; }"
+    },
+    {
+      "name": "Telemetry Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Monospace semantic pill reporting Ideal/Noisy mode, GO/BLOCK verdict, or DM verification.",
+      "html": "<span class=\"ds-badge-pass\">GO · QPU Ready</span>",
+      "css": ".ds-badge-pass { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-pill, 999px); background: var(--good-bg, rgba(16, 185, 129, 0.14)); color: var(--good, #34d399); font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; }"
+    },
+    {
+      "name": "Instrument Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Monospace numeric or observable input recessed into the terminal well.",
+      "html": "<input type=\"text\" class=\"ds-input\" value='{\"ZZ\": 1.0}' aria-label=\"Pauli Observable\" />",
+      "css": ".ds-input { width: 100%; padding: 7px 10px; border-radius: var(--radius-sm, 6px); border: 1px solid var(--border-control, #5c6c84); background: var(--bg-code, #0c1017); color: var(--text-primary, #f1f5f9); caret-color: var(--accent-text, #60a5fa); font-family: var(--font-mono, monospace); font-size: 12.5px; } .ds-input:focus-visible { outline: 2px solid var(--border-focus, #60a5fa); outline-offset: 2px; }"
+    },
+    {
+      "name": "Instrument Panel Bay",
+      "kind": "card",
+      "refersTo": "panel-card",
+      "description": "Flat hairline container with elevated title bar and padded telemetry stage.",
+      "html": "<div class=\"ds-panel\"><div class=\"ds-panel-bar\"><span class=\"ds-panel-title\">Quantum State &amp; Measurement Distribution</span><span class=\"ds-panel-tag\">Ideal · exact</span></div><div class=\"ds-panel-body\">50.0% |00⟩ · 50.0% |11⟩</div></div>",
+      "css": ".ds-panel { background: var(--bg-surface, #11151d); border: 1px solid var(--border-subtle, #2b3547); border-radius: var(--radius-md, 10px); overflow: hidden; color: var(--text-primary, #f1f5f9); font-family: var(--font-sans, sans-serif); } .ds-panel-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: var(--bg-elevated, #171d28); border-bottom: 1px solid var(--border-subtle, #2b3547); } .ds-panel-title { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; } .ds-panel-tag { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--good, #34d399); } .ds-panel-body { padding: 14px; font-family: var(--font-mono, monospace); font-size: 13px; color: var(--text-secondary, #cbd5e1); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cryostat Instrument Rack",
+    "overview": "QVM Workbench behaves like a calibrated laboratory instrument rack rather than a marketing site or generic SaaS dashboard. Every pixel earns its place by surfacing physical truth: quantum state distributions, logical-versus-physical SWAP diffs, hardware coupling faults, calibration drift tails, and exact vendor cost formulas. The dark primary surface quiets ambient glare during long circuit-debugging sessions, while the paired Swiss Lab Light theme flips cleanly to high-contrast daylight paper for classroom demos and printed thesis figures.\n\nDensity is purposeful and structured. Related controls cluster tightly inside hairline-bounded bays, distinct analytical modules separate cleanly along a rigid 2-region grid, and progressive disclosure keeps advanced calibration-drift sliders collapsed until needed. Nothing animates for show; motion appears only to signal live state transitions, focus, or active computation.",
+    "keyCharacteristics": [
+      "Calm obsidian instrument bays paired with an equally rigorous Swiss Lab Light sheet (both exceeding WCAG 2.2 AA).",
+      "Flat-by-default hairline architecture using crisp 1px borders and tonal surface stepping instead of decorative drop shadows.",
+      "Deliberate Operate/Read typography pairing IBM Plex Sans for interface clarity with tabular IBM Plex Mono for probabilities, QASM source, and QPU costs.",
+      "Strictly zero-CDN, zero-build CSS custom properties so the entire workbench runs identically offline and online."
+    ],
+    "rules": [
+      {
+        "name": "The Signal-Only Color Rule",
+        "body": "Semantic green, amber, and red appear exclusively on real physical or execution status (GO/CAUTION/BLOCK, SWAP insertions, TLS faults, ideal vs. noisy badges)—never as decorative card accents.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Theme Parity Rule",
+        "body": "Every color token ships both Dark Instrument and Swiss Lab Light values meeting WCAG 2.2 AA (>= 4.5:1 text, >= 3.0:1 controls) with matching color-scheme, selection, and caret styling.",
+        "section": "colors"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "No functional label, table header, KPI subtitle, or interactive control drops below 12px, preventing high-DPI legibility collapse.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence-Case Instrument Rule",
+        "body": "Panel headings and table column headers use crisp sentence case and weight contrast rather than long all-caps passages or decorative eyebrows above headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Standard panels, KPI cards, and banners carry zero drop shadow (box-shadow: none) and zero thick colored side-tab borders; depth comes strictly from tonal surface contrast and 1px hairline borders.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every interactive label, table header, badge, and helper caption at >= 12px (The 12px Floor Rule).",
+      "Do use sentence-case headings, tabular monospace numerals (font-variant-numeric: tabular-nums), and 70ch max width for long-form prose.",
+      "Do convey status and elevation with 1px hairline borders, tonal surface steps, and restrained semantic pills.",
+      "Do verify every change in both Dark Instrument and Swiss Lab Light themes across desktop (1440px), SRS minimum (1024px), and tablet (768px).",
+      "Do keep all typography, icons, charts, and math rendering 100% self-contained with zero external CDN requests."
+    ],
+    "donts": [
+      "Don't add thick colored border-left / border-right side-tabs (> 1px) on cards, banners, or blockquotes.",
+      "Don't mix hairline 1px borders with wide diffuse drop shadows (24px+) on the same container.",
+      "Don't place uppercase eyebrow kickers above section headings or use all-caps on long passages.",
+      "Don't animate layout properties (width, height, stroke-width, padding, margin); restrict transitions to opacity, background, color, border-color, or transform.",
+      "Don't rely on generic Inter / Roboto defaults or display fabricated/stale metrics without explicit provenance badges."
+    ]
+  }
+}

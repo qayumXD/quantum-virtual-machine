@@ -385,7 +385,7 @@ function renderStudioResults() {
       : `Custom noise · ${data.execution_time_ms.toFixed(1)} ms · ${snapEngine}`;
   } else {
     $("kpi-esp").textContent = "N/A";
-    $("kpi-esp-sub").textContent = `Ideal · no noise model (${data.execution_time_ms.toFixed(0)} ms)`;
+    $("kpi-esp-sub").textContent = `Ideal · noiseless (${data.execution_time_ms.toFixed(0)} ms)`;
   }
 
   // KPI 2: Expectation
