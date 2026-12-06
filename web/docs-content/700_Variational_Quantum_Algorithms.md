@@ -1,4 +1,8 @@
 ---
+title: Variational algorithms (VQE, QAOA)
+group: Concepts
+order: 70
+status: legacy
 tags: [algorithms, variational-quantum-algorithms, vqa, vqe, qaoa, parameter-shift-rule, gradients, scipy-optimizer]
 ---
 # 🧬 Variational Quantum Algorithms (VQE & QAOA)

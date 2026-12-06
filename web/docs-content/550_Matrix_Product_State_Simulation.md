@@ -1,4 +1,8 @@
 ---
+title: MPS simulation
+group: Concepts
+order: 55
+status: legacy
 tags: [simulation, tensor-networks, matrix-product-states, mps, svd, linear-algebra, truncation]
 ---
 # 🧱 Matrix Product State (MPS) Simulation

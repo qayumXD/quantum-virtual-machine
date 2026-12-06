@@ -2,6 +2,15 @@
 
 import { escapeHtml } from "./api.js";
 
+/** Largest "nice" step (1, 2, 2.5, 5 × 10^k) giving about `target` intervals up to `max`. */
+export function niceStep(max, target = 4) {
+  const raw = Math.max(Number(max) || 0, 1e-12) / target;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const unit = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  return unit * mag;
+}
+
 // States below this share are grouped into one "+N other states" note instead of near-zero bars.
 const TAIL_THRESHOLD = 0.005;
 const MAX_BARS = 16;
@@ -28,9 +37,11 @@ export function renderDistributionChart(container, runData, mode = "probs", regi
       return;
     }
     const total = Object.values(counts).reduce((a, b) => a + Number(b), 0) || 1;
+    // Count keys list bit 0 first; show them like the probabilities (bit 0 rightmost, |q[n-1]…q[0]⟩)
+    // so the same outcome keeps the same label when switching tabs.
     items = Object.entries(counts)
       .map(([bits, cnt]) => ({
-        label: `|${bits}⟩`,
+        label: `|${[...bits].reverse().join("")}⟩`,
         val: Number(cnt),
         pct: (Number(cnt) / total) * 100,
       }))
@@ -66,9 +77,15 @@ export function renderDistributionChart(container, runData, mode = "probs", regi
     return;
   }
 
-  const maxVal = Math.max(...items.map((x) => x.val), isCounts ? 1 : 0.01);
+  // Round axis steps (1, 2, 2.5 or 5 × 10^k) so ticks read 0 / 20 / 40%, not 12% / 37%.
+  const dataMax = Math.max(...items.map((x) => x.val), isCounts ? 1 : 0.01);
+  const step = niceStep(dataMax, 5);
+  const maxVal = Math.ceil(dataMax / step - 1e-9) * step;
+  const tickCount = Math.round(maxVal / step);
   const denseLabels = items.length > 8 || items.some((x) => x.label.length >= 6);
-  const w = 640;
+  // Draw at the container's real width (min 300, max 640) so labels stay legible on phones
+  // instead of a 640-wide drawing shrunk into a small box.
+  const w = Math.max(300, Math.min(640, Math.round(container.clientWidth || 640)));
   const h = denseLabels ? 228 : 210;
   const padL = 44;
   const padR = 16;
@@ -82,10 +99,14 @@ export function renderDistributionChart(container, runData, mode = "probs", regi
   let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="${isCounts ? "Sampled shot counts" : "Analytical state probabilities"} bar chart">`;
 
   // Horizontal grid lines
-  for (let i = 0; i <= 4; i++) {
-    const frac = i / 4;
+  for (let i = 0; i <= tickCount; i++) {
+    const frac = i / tickCount;
     const y = padT + plotH * (1 - frac);
-    const tick = isCounts ? Math.round(maxVal * frac) : `${Math.round(maxVal * frac * 100)}%`;
+    const v = step * i;
+    const pct = v * 100;
+    const tick = isCounts
+      ? Math.round(v).toLocaleString("en-US")
+      : `${Number.isInteger(Math.round(pct * 1000) / 1000) ? Math.round(pct) : pct.toFixed(1)}%`;
     svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border-subtle)" stroke-dasharray="3 3" />`;
     svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10">${tick}</text>`;
   }

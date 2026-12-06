@@ -1,4 +1,8 @@
 ---
+title: 2 · Entanglement and Bell states
+group: Tutorials
+order: 20
+status: legacy
 tags: [tutorial, entanglement, bell-state, cnot, hadamard, multi-qubit]
 ---
 

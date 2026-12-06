@@ -1,4 +1,8 @@
 ---
+title: 5 · VQE ground state
+group: Tutorials
+order: 50
+status: legacy
 tags: [tutorial, vqe, quantum-chemistry, variational-algorithms, hamiltonian, expectation-value]
 ---
 

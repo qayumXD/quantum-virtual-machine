@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>QVM · Quantum Pre-Flight Workbench &amp; QPU Cost Gatekeeper</title>
   <meta name="description" content="Quantum Virtual Machine: local pre-flight simulator, drift-aware Risk-FSABRE routing, ZNE Help-vs-Harm advisor, and cloud QPU cost gatekeeper." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/layout.css" />
   <link rel="stylesheet" href="./styles/components.css" />
@@ -47,8 +48,8 @@
         <span>Est. QPU Equiv.: <strong id="session-saved-amount">$0.00</strong></span>
       </div>
 
-      <button type="button" id="btn-theme-toggle" class="btn btn-ghost" aria-label="Toggle Light and Dark lab theme" title="Switch Light / Dark Lab Theme">
-        <span id="theme-label">Light Lab</span>
+      <button type="button" id="btn-theme-toggle" class="btn btn-ghost" aria-label="Switch to light theme">
+        <span id="theme-label">Light theme</span>
       </button>
 
       <div id="health-pill" class="health-pill" title="FastAPI Backend Health">
@@ -67,7 +68,7 @@
     <div id="cold-start-banner" class="cold-start-banner is-hidden" role="status" aria-live="polite">
       <div class="cold-start-body">
         <span class="status-dot is-pending" id="cold-start-dot" aria-hidden="true"></span>
-        <span id="cold-start-text">Connecting to QVM API…</span>
+        <span><span id="cold-start-text">Connecting to QVM API…</span><span id="cold-start-timer" aria-hidden="true"></span></span>
       </div>
       <button type="button" id="btn-health-retry" class="btn btn-secondary btn-sm is-hidden">Retry Connection</button>
     </div>
@@ -88,7 +89,7 @@
               <select id="preset-select" class="input-select input-compact" title="Load an example circuit">
                 <option value="">Presets...</option>
               </select>
-              <input type="file" id="file-upload" class="sr-only" accept=".qasm,.json,.txt" />
+              <input type="file" id="file-upload" class="sr-only" accept=".qasm,.json,.txt" tabindex="-1" aria-hidden="true" />
               <button type="button" id="btn-import" class="btn btn-secondary btn-sm">Import</button>
               <button type="button" id="btn-export-drawer" class="btn btn-secondary btn-sm">Export</button>
             </div>
@@ -404,7 +405,7 @@
             </div>
             <div id="preflight-progress-row" class="pf-progress-row is-hidden" role="status" aria-live="polite">
               <span class="pf-spinner" aria-hidden="true"></span>
-              <span id="pf-progress-text" class="mono">Benchmarking topologies… 0.0s</span>
+              <span class="mono"><span id="pf-progress-text">Benchmarking topologies…</span><span id="pf-progress-timer" aria-hidden="true"></span></span>
               <button type="button" id="btn-preflight-cancel" class="btn btn-secondary btn-sm">Cancel</button>
             </div>
           </div>
@@ -417,7 +418,8 @@
                 <span id="topo-device-tag" class="badge badge-info">fake_5q_drifting</span>
               </div>
               <div class="panel-content">
-                <p class="helper-hint">Click any link to inject or clear a live <strong>TLS calibration fault</strong>. Badges show logical → physical qubit placement.</p>
+                <p class="helper-hint">Click a link (or Tab to it and press Enter) to inject or clear a <strong>TLS calibration fault</strong> on this chip. Badges show where your qubits were placed.</p>
+                <p id="topo-best-note" class="helper-hint is-hidden"></p>
                 <div id="topology-svg-container" class="svg-stage"></div>
                 <div id="topo-legend" class="legend-row">
                   <span class="legend-item"><span class="dot dot-good"></span>≤1.5% 2Q err</span>

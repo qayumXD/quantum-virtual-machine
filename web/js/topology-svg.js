@@ -57,7 +57,7 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
 
   const degKey = degradedEdge ? `${Math.min(degradedEdge[0], degradedEdge[1])}-${Math.max(degradedEdge[0], degradedEdge[1])}` : null;
 
-  let svg = `<svg viewBox="0 0 440 195" width="100%" height="195" role="img" aria-label="Hardware topology coupling graph for ${escapeHtml(deviceSpec.name)}">`;
+  let svg = `<svg viewBox="0 0 440 195" width="100%" height="195" role="group" aria-label="Coupling map of ${escapeHtml(deviceSpec.name)}: qubits and the links between them">`;
 
   // Draw edges first
   for (const [u, v] of edges) {
@@ -72,7 +72,10 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
     const my = (y1 + y2) / 2;
     const isTls = tlsSet.has(key) || isDeg;
 
-    svg += `<g class="topo-edge-group" data-edge="${u},${v}">`;
+    const edgeLabel = `Link P${u} to P${v}, ${(shownErr * 100).toFixed(1)}% two-qubit error${isDeg ? ", injected fault" : ""}. Press Enter to ${isDeg ? "clear the fault" : "inject a fault"}.`;
+    // Keyboard reachable (WCAG 2.1.1): each link is a focusable button inside the graph group.
+    svg += `<g class="topo-edge-group" data-edge="${u},${v}"${onEdgeClick ? ` role="button" tabindex="0" aria-label="${escapeHtml(edgeLabel)}"` : ""}>`;
+    svg += `<line class="topo-edge-focus" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="9" stroke-linecap="round" />`;
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${isDeg ? 4.5 : 3}" stroke-dasharray="${isTls ? "6 3" : ""}" />`;
     // Wide invisible hit target for easy clicking
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16" />`;
@@ -101,10 +104,20 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
   container.innerHTML = svg;
 
   if (onEdgeClick) {
-    container.querySelectorAll(".topo-edge").forEach((el) => {
-      el.addEventListener("click", () => {
-        const edgeStr = el.getAttribute("data-edge");
-        if (edgeStr) onEdgeClick(edgeStr);
+    container.querySelectorAll(".topo-edge-group[data-edge]").forEach((el) => {
+      const edgeStr = el.getAttribute("data-edge");
+      const activate = () => {
+        if (!edgeStr) return;
+        onEdgeClick(edgeStr);
+        // The graph re-renders; keep keyboard focus on the same link.
+        container.querySelector(`.topo-edge-group[data-edge="${edgeStr}"]`)?.focus();
+      };
+      el.addEventListener("click", activate);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate();
+        }
       });
     });
   }

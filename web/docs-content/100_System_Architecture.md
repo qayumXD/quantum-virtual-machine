@@ -1,4 +1,8 @@
 ---
+title: System architecture
+group: Concepts
+order: 10
+status: legacy
 tags: [architecture, system-design, design-patterns, qiskit, cirq]
 ---
 # 🏗️ System Architecture & External SDK Boundaries

@@ -1,4 +1,8 @@
 ---
+title: Circuit representation (IR)
+group: Concepts
+order: 30
+status: legacy
 tags: [ir, data-structures, intermediate-representation, parameters, serialization]
 ---
 # 📦 Intermediate Representation (IR) & Parameterization

@@ -761,6 +761,84 @@
   font-weight: 600;
 }
 
+/* Grouped docs sidebar (Start here → Reference) */
+.doc-nav-group + .doc-nav-group { margin-top: 10px; }
+.doc-nav-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.doc-nav-group-title {
+  margin: 4px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.doc-nav-older {
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0 6px;
+  font-weight: 400;
+}
+
+/* Reader extras: legacy note, on-page contents, diagrams, prev/next */
+.doc-legacy-note {
+  border-left: 3px solid var(--warn);
+  background: var(--warn-bg);
+  padding: 8px 12px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  max-width: 70ch;
+}
+.doc-toc {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin: 0 0 18px;
+  max-width: 70ch;
+  background: var(--bg-elevated);
+}
+.doc-toc-title { margin: 0 0 4px !important; font-size: 12px !important; font-weight: 600; color: var(--text-muted) !important; text-transform: uppercase; letter-spacing: 0.06em; }
+.doc-toc ul { margin: 0 !important; padding-left: 18px !important; }
+.doc-toc a { color: var(--accent-text); text-decoration: none; }
+.doc-toc a:hover { text-decoration: underline; }
+.md-diagram { margin: 14px 0 18px; max-width: 760px; }
+.md-diagram-canvas {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 12px;
+  overflow-x: auto;
+}
+.md-diagram-canvas svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.md-diagram figcaption { margin-top: 6px; font-size: 12.5px; color: var(--text-muted); max-width: 70ch; }
+.doc-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  max-width: 760px;
+}
+.doc-pager-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: var(--text-primary);
+  min-width: 0;
+}
+.doc-pager-link:hover { border-color: var(--accent); }
+.doc-pager-link span { font-size: 12px; color: var(--text-muted); }
+.doc-pager-link strong { font-size: 13.5px; overflow-wrap: anywhere; }
+.doc-pager-next { text-align: right; }
+
 .docs-reader-body {
   padding: 20px 24px;
   max-height: 74dvh;
@@ -862,6 +940,16 @@
 .topo-edge:hover {
   stroke-width: 5.5;
   opacity: 1;
+}
+.topo-edge-group { cursor: pointer; }
+.topo-edge-group:focus { outline: none; }
+.topo-edge-focus { stroke: transparent; pointer-events: none; }
+.topo-edge-group:focus-visible .topo-edge-focus { stroke: var(--border-focus); }
+
+/* Respect reduced-motion preferences (WCAG 2.2 2.3.3): no spinning or animated transitions. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-spinner { animation: none; border-top-color: var(--border-control); }
+  *, *::before, *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
 /* Ideal → noisy opt-in step under the distribution chart */

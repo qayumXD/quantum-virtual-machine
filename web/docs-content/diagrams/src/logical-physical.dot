@@ -1,0 +1,26 @@
+// Bell state placement on fake_5q_drifting (the layout the Workbench reports for the noisy Bell run).
+digraph logical_physical {
+  graph [rankdir=LR, bgcolor="transparent", nodesep=0.3, ranksep=0.7, pad=0.15, compound=true];
+  node  [fontname="Helvetica", fontsize=14, fontcolor="@text", penwidth=1.2];
+  edge  [fontname="Helvetica", fontsize=10, fontcolor="@muted", arrowsize=0.7];
+
+  subgraph cluster_logical {
+    label="Your circuit (logical qubits)"; fontname="Helvetica"; fontsize=13; fontcolor="@muted";
+    style="rounded,dashed"; color="@line";
+    q0 [label="q[0]", shape=circle, style=filled, fillcolor="@accent-soft", color="@accent", width=0.55, fixedsize=true];
+    q1 [label="q[1]", shape=circle, style=filled, fillcolor="@accent-soft", color="@accent", width=0.55, fixedsize=true];
+  }
+
+  subgraph cluster_device {
+    label="Device fake_5q_drifting (physical qubits)"; fontname="Helvetica"; fontsize=13; fontcolor="@muted";
+    style="rounded,dashed"; color="@line";
+    node [shape=circle, style=filled, fillcolor="@panel", color="@line", width=0.55, fixedsize=true];
+    P0 [label="P0", color="@accent"]; P1 [label="P1", fontcolor="@muted"];
+    P2 [label="P2", color="@accent"]; P3 [label="P3", fontcolor="@muted"]; P4 [label="P4", fontcolor="@muted"];
+    edge [dir=none, color="@line", penwidth=1.6];
+    P0 -> P1; P0 -> P2; P1 -> P2; P2 -> P3; P2 -> P4; P3 -> P4;
+  }
+
+  q0 -> P0 [label="placed on", color="@accent", style=dashed];
+  q1 -> P2 [label="placed on", color="@accent", style=dashed];
+}

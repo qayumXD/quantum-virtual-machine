@@ -1,4 +1,8 @@
 ---
+title: 4 · Quantum teleportation
+group: Tutorials
+order: 40
+status: legacy
 tags: [tutorial, teleportation, dynamic-circuits, mid-circuit-measurement, classical-feedforward, openqasm3]
 ---
 

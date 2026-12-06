@@ -1,0 +1,19 @@
+// What one Pre-Flight check does, top to bottom.
+digraph preflight_pipeline {
+  graph [rankdir=TB, bgcolor="transparent", nodesep=0.3, ranksep=0.32, pad=0.15];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.16,0.08", penwidth=1.2];
+  edge  [color="@muted", arrowsize=0.7, penwidth=1.1];
+
+  circuit [label="Your circuit", fillcolor="@accent-soft", color="@accent"];
+  chips   [label="Every built-in chip with enough qubits\nfake_5q · fake_5q_drifting · fake_4q_ring · fake_7q_hetero"];
+  route   [label="Route it two ways\nhop-count SABRE  vs  drift-aware Risk-FSABRE"];
+  exact   [label="Check fidelity with an exact\ndensity-matrix simulation (≤ 7 qubits)"];
+  drift   [label="Replay many random calibration drifts\n(25 by default, 30 with Deep 7Q DM Drift)"];
+  tail    [label="Worst-case fidelity p5 + 95% confidence range"];
+  verdict [label="Verdict on the best chip\nGO ≥ 75%  ·  CAUTION ≥ 70%  ·  BLOCK below", fillcolor="@good-soft", color="@good"];
+  extras  [label="Also: should you use ZNE?  ·  cost on 6 cloud QPUs", fontcolor="@muted", style="rounded,dashed", fillcolor="@surface"];
+
+  circuit -> chips -> route -> exact -> drift -> tail -> verdict;
+  tail -> extras [style=dashed];
+}

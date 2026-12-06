@@ -1,4 +1,8 @@
 ---
+title: 1 · Circuit basics
+group: Tutorials
+order: 10
+status: legacy
 tags: [tutorial, quantum-basics, beginner, openqasm, circuit-execution]
 ---
 

@@ -1,0 +1,70 @@
+<svg class="doc-diagram-svg" data-diagram="preflight-pipeline" data-source-sha256="d68b07062c3be72dc0763c3f681cb50b7e3bea95fa22807acf3c4479d30ee071" style="max-width:928px" focusable="false"
+ viewBox="0.00 0.00 696.00 447.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 435.9)">
+<g id="node1" class="node">
+<path fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" d="M365.41,-425.1C365.41,-425.1 300.38,-425.1 300.38,-425.1 294.38,-425.1 288.38,-419.1 288.38,-413.1 288.38,-413.1 288.38,-401.1 288.38,-401.1 288.38,-395.1 294.38,-389.1 300.38,-389.1 300.38,-389.1 365.41,-389.1 365.41,-389.1 371.41,-389.1 377.41,-395.1 377.41,-401.1 377.41,-401.1 377.41,-413.1 377.41,-413.1 377.41,-419.1 371.41,-425.1 365.41,-425.1"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-403.57" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Your circuit</text>
+</g>
+<g id="node2" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M512.79,-366.1C512.79,-366.1 153,-366.1 153,-366.1 147,-366.1 141,-360.1 141,-354.1 141,-354.1 141,-335.08 141,-335.08 141,-329.08 147,-323.08 153,-323.08 153,-323.08 512.79,-323.08 512.79,-323.08 518.79,-323.08 524.79,-329.08 524.79,-335.08 524.79,-335.08 524.79,-354.1 524.79,-354.1 524.79,-360.1 518.79,-366.1 512.79,-366.1"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-348.94" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Every built&#45;in chip with enough qubits</text>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-333.19" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">fake_5q · fake_5q_drifting · fake_4q_ring · fake_7q_hetero</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M332.89,-388.6C332.89,-384.43 332.89,-379.86 332.89,-375.32"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="335.35,-375.36 332.9,-368.36 330.45,-375.36 335.35,-375.36"/>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M474.54,-300.08C474.54,-300.08 191.25,-300.08 191.25,-300.08 185.25,-300.08 179.25,-294.08 179.25,-288.08 179.25,-288.08 179.25,-269.06 179.25,-269.06 179.25,-263.06 185.25,-257.06 191.25,-257.06 191.25,-257.06 474.54,-257.06 474.54,-257.06 480.54,-257.06 486.54,-263.06 486.54,-269.06 486.54,-269.06 486.54,-288.08 486.54,-288.08 486.54,-294.08 480.54,-300.08 474.54,-300.08"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-282.92" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Route it two ways</text>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-267.17" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">hop&#45;count SABRE &#160;vs &#160;drift&#45;aware Risk&#45;FSABRE</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M332.89,-322.63C332.89,-318.27 332.89,-313.61 332.89,-309.01"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="335.35,-309.03 332.9,-302.03 330.45,-309.03 335.35,-309.03"/>
+</g>
+<g id="node4" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M447.54,-234.06C447.54,-234.06 218.25,-234.06 218.25,-234.06 212.25,-234.06 206.25,-228.06 206.25,-222.06 206.25,-222.06 206.25,-203.04 206.25,-203.04 206.25,-197.04 212.25,-191.04 218.25,-191.04 218.25,-191.04 447.54,-191.04 447.54,-191.04 453.54,-191.04 459.54,-197.04 459.54,-203.04 459.54,-203.04 459.54,-222.06 459.54,-222.06 459.54,-228.06 453.54,-234.06 447.54,-234.06"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-216.9" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Check fidelity with an exact</text>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-201.15" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">density&#45;matrix simulation (≤ 7 qubits)</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M332.89,-256.61C332.89,-252.25 332.89,-247.59 332.89,-242.99"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="335.35,-243.01 332.9,-236.01 330.45,-243.01 335.35,-243.01"/>
+</g>
+<g id="node5" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M460.29,-168.04C460.29,-168.04 205.5,-168.04 205.5,-168.04 199.5,-168.04 193.5,-162.04 193.5,-156.04 193.5,-156.04 193.5,-137.02 193.5,-137.02 193.5,-131.02 199.5,-125.02 205.5,-125.02 205.5,-125.02 460.29,-125.02 460.29,-125.02 466.29,-125.02 472.29,-131.02 472.29,-137.02 472.29,-137.02 472.29,-156.04 472.29,-156.04 472.29,-162.04 466.29,-168.04 460.29,-168.04"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-150.88" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Replay many random calibration drifts</text>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-135.13" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">(25 by default, 30 with Deep 7Q DM Drift)</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M332.89,-190.59C332.89,-186.23 332.89,-181.57 332.89,-176.97"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="335.35,-176.99 332.9,-169.99 330.45,-176.99 335.35,-176.99"/>
+</g>
+<g id="node6" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M474.54,-102.02C474.54,-102.02 191.25,-102.02 191.25,-102.02 185.25,-102.02 179.25,-96.02 179.25,-90.02 179.25,-90.02 179.25,-78.02 179.25,-78.02 179.25,-72.02 185.25,-66.02 191.25,-66.02 191.25,-66.02 474.54,-66.02 474.54,-66.02 480.54,-66.02 486.54,-72.02 486.54,-78.02 486.54,-78.02 486.54,-90.02 486.54,-90.02 486.54,-96.02 480.54,-102.02 474.54,-102.02"/>
+<text xml:space="preserve" text-anchor="middle" x="332.89" y="-80.49" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Worst&#45;case fidelity p5 + 95% confidence range</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M332.89,-124.71C332.89,-120.29 332.89,-115.58 332.89,-110.99"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="335.35,-111.13 332.9,-104.13 330.45,-111.13 335.35,-111.13"/>
+</g>
+<g id="node7" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M305.79,-43.02C305.79,-43.02 12,-43.02 12,-43.02 6,-43.02 0,-37.02 0,-31.02 0,-31.02 0,-12 0,-12 0,-6 6,0 12,0 12,0 305.79,0 305.79,0 311.79,0 317.79,-6 317.79,-12 317.79,-12 317.79,-31.02 317.79,-31.02 317.79,-37.02 311.79,-43.02 305.79,-43.02"/>
+<text xml:space="preserve" text-anchor="middle" x="158.89" y="-25.86" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">Verdict on the best chip</text>
+<text xml:space="preserve" text-anchor="middle" x="158.89" y="-10.11" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-primary)">GO ≥ 75% &#160;· &#160;CAUTION ≥ 70% &#160;· &#160;BLOCK below</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M282.57,-65.52C265.35,-59.53 245.8,-52.73 227.4,-46.33"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="228.58,-44.15 221.16,-44.16 226.97,-48.78 228.58,-44.15"/>
+</g>
+<g id="node8" class="node">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.2" stroke-dasharray="5,2" d="M662.41,-39.51C662.41,-39.51 351.38,-39.51 351.38,-39.51 345.38,-39.51 339.38,-33.51 339.38,-27.51 339.38,-27.51 339.38,-15.51 339.38,-15.51 339.38,-9.51 345.38,-3.51 351.38,-3.51 351.38,-3.51 662.41,-3.51 662.41,-3.51 668.41,-3.51 674.41,-9.51 674.41,-15.51 674.41,-15.51 674.41,-27.51 674.41,-27.51 674.41,-33.51 668.41,-39.51 662.41,-39.51"/>
+<text xml:space="preserve" text-anchor="middle" x="506.89" y="-17.98" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">Also: should you use ZNE? &#160;· &#160;cost on 6 cloud QPUs</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" stroke-dasharray="5,2" d="M383.22,-65.52C403.6,-58.43 427.27,-50.2 448.41,-42.85"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="449,-45.24 454.81,-40.62 447.39,-40.61 449,-45.24"/>
+</g>
+</g>
+</svg>

@@ -219,3 +219,38 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `api/app.py` (`MAX_DM_DRIFT_DRAWS`, `_PREFLIGHT_SLOTS`, `QVM_PREFLIGHT_BUDGET_S`, `_make_preflight_checkpoint`, `_watch_disconnect`), `src/qvm/preflight.py` (`run_preflight_advisor(checkpoint=...)`)
 - **Related Terms:** `AbortController` & In-Flight Request Cancellation, Twelve-Factor Configuration
 - **Reference:** [OWASP API Security Top 10 (2023) — API4: Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/)
+
+### 27. Docs Information Architecture & Front Matter
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Organising documentation around what readers want to do (Start here → Use the Workbench → Tutorials → Concepts → Reference) rather than around the code's module layout, with each page declaring its `title`, `group`, `order` and `status` in a small `key: value` header (front matter) that the server reads to build the sidebar.
+- **Where in QVM:** `api/app.py` (`DOC_GROUPS`, `_parse_doc`, `/api/docs`), `web/js/app.js` (`renderDocsNav`, `renderDocExtras`), `web/docs-content/*.md`
+- **Related Terms:** Executable Documentation, Build-Time Diagram Rendering
+- **Reference:** [Diátaxis — a systematic approach to technical documentation](https://diataxis.fr/)
+
+### 28. Build-Time Diagram Rendering (Graphviz → Themed Inline SVG)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Drawing diagrams once, when the docs are written, instead of in every visitor's browser: Graphviz turns a `.dot` text file into SVG, colour placeholders become CSS `var(--token)` references, and the Workbench inlines the SVG so it follows the light/dark theme with zero runtime libraries. A source hash in the SVG lets tests catch a stale build.
+- **Where in QVM:** `scripts/build_doc_diagrams.py`, `web/docs-content/diagrams/`, `web/js/docs-history.js` (`hydrateDiagrams`)
+- **Related Terms:** Zero-Build ES Modules, Docs Information Architecture & Front Matter
+- **Reference:** [Graphviz — DOT language](https://graphviz.org/doc/info/lang.html)
+
+### 29. Executable Documentation (Docs-as-Tests)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Treating the examples and numbers in documentation as test cases: every runnable code block is executed and every quoted result is recomputed in CI, so the docs fail the build instead of silently going out of date.
+- **Where in QVM:** `tests/test_docs_content.py`
+- **Related Terms:** Scientific Integrity (zero fabricated metrics), Docs Information Architecture & Front Matter
+- **Reference:** [Python docs — doctest: test interactive examples](https://docs.python.org/3/library/doctest.html)
+
+### 30. Bit-String Display Order (Little-Endian Labels)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** A measured outcome over qubits q[0]…q[n-1] is written with the highest-numbered qubit first, so the rightmost character is q[0] (|01⟩ means q[1]=0, q[0]=1). Probabilities and sampled counts must use the same order, or the same outcome changes name when switching views.
+- **Where in QVM:** `web/js/charts-svg.js` (`renderDistributionChart`), `src/qvm/simulator.py` (`sample`)
+- **Related Terms:** Logical-Register Marginalization
+- **Reference:** [Qiskit documentation — Bit-ordering in the Qiskit SDK](https://docs.quantum.ibm.com/guides/bit-ordering)
+
+### 31. Statistical Tie (Overlapping Confidence Intervals)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** When two estimates' confidence ranges overlap, the data cannot say which is truly better; reporting one as "best" overstates the evidence. Pre-Flight marks chips whose 95% bootstrap range on p5 fidelity overlaps the winner's as a tie.
+- **Where in QVM:** `web/js/cost-panel.js` (`classifyTopologies`), `src/qvm/preflight.py` (`_bootstrap_percentile_ci`)
+- **Related Terms:** Bootstrap Confidence Interval, Calibration Drift
+- **Reference:** [Cumming & Finch (2005) — Inference by Eye: Confidence Intervals and How to Read Pictures of Data](https://doi.org/10.1037/0003-066X.60.2.170)

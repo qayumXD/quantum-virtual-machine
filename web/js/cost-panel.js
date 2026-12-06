@@ -5,9 +5,43 @@ import { escapeHtml } from "./api.js";
 export function formatUsd(val) {
   const n = Number(val ?? 0);
   if (!Number.isFinite(n) || n === 0) return "$0.00";
-  if (n >= 100) return `$${n.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
-  if (n >= 1) return `$${n.toFixed(2)}`;
-  return `$${n.toFixed(4)}`;
+  // One precision everywhere (cents); sub-cent amounts say so instead of showing 4-decimal noise.
+  if (Math.abs(n) < 0.005) return n > 0 ? "<$0.01" : "-<$0.01";
+  const cents = Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  return `${n < 0 ? "-" : ""}$${cents}`;
+}
+
+/** Plain-language label for the ZNE help-vs-harm verdict enum. */
+export function zneVerdictLabel(verdict, helps) {
+  const labels = {
+    APPLY_REM_FIRST: "Fix readout errors first (REM)",
+    APPLY_REM_AND_ZNE: "Use readout correction + ZNE",
+    APPLY_ZNE: "Use ZNE",
+    RAW_EQUAL_BUDGET_BETTER: "Skip ZNE: plain shots win",
+  };
+  return labels[verdict] || (helps ? "Use ZNE" : "Skip ZNE");
+}
+
+const TOPOLOGY_VERDICT_WORDS = { RECOMMENDED: "GO", VIABLE: "CAUTION" };
+
+/**
+ * Per-chip verdict words plus Best / Tie markers. A chip ties with the best one when their
+ * 95% confidence ranges on p5 fidelity overlap: the gap is within Monte Carlo noise.
+ */
+export function classifyTopologies(report) {
+  const rows = report?.topologies || [];
+  const best = rows.find((r) => r.topology === report?.recommended_topology) || rows[0];
+  const ci = (r) => (Array.isArray(r?.drift_risk_p5_ci) && r.drift_risk_p5_ci.length === 2 ? r.drift_risk_p5_ci : null);
+  const bestCi = ci(best);
+  const out = new Map();
+  for (const r of rows) {
+    const word = TOPOLOGY_VERDICT_WORDS[r.verdict] || "BLOCK";
+    const rCi = ci(r);
+    const isBest = r === best;
+    const tie = !isBest && bestCi && rCi && rCi[1] >= bestCi[0] && rCi[0] <= bestCi[1];
+    out.set(r.topology, { word, isBest, tie: Boolean(tie) });
+  }
+  return out;
 }
 
 export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
@@ -20,7 +54,7 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
 
   const helps = Boolean(hvh.zne_helps);
   badgeEl.className = helps ? "badge badge-success" : "badge badge-warn";
-  badgeEl.textContent = hvh.verdict || (helps ? "APPLY_ZNE" : "RAW_BETTER");
+  badgeEl.textContent = zneVerdictLabel(hvh.verdict, helps);
 
   const minU = hvh.min_recommended_shots != null ? Number(hvh.min_recommended_shots).toLocaleString() : "N/A";
   const minN = hvh.min_recommended_shots_neyman != null ? Number(hvh.min_recommended_shots_neyman).toLocaleString() : "N/A";
@@ -43,21 +77,21 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
   bodyEl.innerHTML = `
     <div class="hvh-grid">
       <div class="hvh-metric">
-        <div class="hvh-metric-label">Raw Eq-Budget RMSE</div>
+        <div class="hvh-metric-label">Expected error without ZNE (RMSE)</div>
         <div class="hvh-metric-val">${Number(hvh.predicted_raw_eq_rmse).toFixed(4)}</div>
       </div>
       <div class="hvh-metric">
-        <div class="hvh-metric-label">ZNE Pred RMSE (Neyman)</div>
+        <div class="hvh-metric-label">Expected error with ZNE (RMSE)</div>
         <div class="hvh-metric-val" style="color:${helps ? "var(--good)" : "var(--warn)"}">
           ${Number(hvh.predicted_zne_neyman_rmse ?? hvh.predicted_zne_rmse).toFixed(4)}
         </div>
       </div>
       <div class="hvh-metric">
-        <div class="hvh-metric-label">Break-Even Shots (Uniform / Neyman)</div>
+        <div class="hvh-metric-label">Shots where ZNE starts to pay off (even / Neyman split)</div>
         <div class="hvh-metric-val">${minU} / ${minN}<span class="mono-muted" style="font-size:11px;font-weight:400;">${minNRange}</span></div>
       </div>
       <div class="hvh-metric">
-        <div class="hvh-metric-label">OLS Γ / Neyman Savings</div>
+        <div class="hvh-metric-label">Noise amplification Γ · shots saved by Neyman</div>
         <div class="hvh-metric-val">${Number(hvh.variance_amplification).toFixed(2)}× · -${neymanPct}</div>
       </div>
     </div>
@@ -72,15 +106,17 @@ export function renderTopologyTable(tbodyEl, report) {
     return;
   }
 
+  const classes = classifyTopologies(report);
   tbodyEl.innerHTML = report.topologies
     .map((row) => {
       const isRec = row.topology === report.recommended_topology;
-      const verdictClass =
-        row.verdict === "RECOMMENDED"
-          ? "badge-success"
-          : row.verdict === "VIABLE"
-          ? "badge-warn"
-          : "badge-error";
+      const cls = classes.get(row.topology);
+      const verdictClass = cls.word === "GO" ? "badge-success" : cls.word === "CAUTION" ? "badge-warn" : "badge-error";
+      const marker = cls.isBest
+        ? ` <span class="badge badge-info">Best</span>`
+        : cls.tie
+          ? ` <span class="badge badge-neutral" title="Confidence range overlaps the best chip: the difference is within measurement noise">Tie</span>`
+          : "";
       const deltaP5 = (row.drift_risk_p5 - row.drift_hop_p5) * 100;
       const deltaStr = `${deltaP5 >= 0 ? "+" : ""}${deltaP5.toFixed(1)}%`;
       const driftNote =
@@ -103,12 +139,12 @@ export function renderTopologyTable(tbodyEl, report) {
 
       return `
         <tr class="${isRec ? "is-recommended" : ""}">
-          <td class="mono"><strong>${escapeHtml(row.topology)}</strong>${isRec ? ` <span class="badge badge-info">BEST</span>` : ""}${faultBadge}</td>
+          <td class="mono"><strong>${escapeHtml(row.topology)}</strong>${faultBadge}</td>
           <td class="mono">${row.cx_hop_sabre} → ${row.cx_risk_fsabre}</td>
           <td class="mono">${(row.drift_hop_p5 * 100).toFixed(1)}%</td>
           <td class="mono"><strong>${(row.drift_risk_p5 * 100).toFixed(1)}%</strong> <span class="mono-muted">(${deltaStr})</span>${ci}</td>
           <td>${verifyBadge}</td>
-          <td><span class="badge ${verdictClass}">${escapeHtml(row.verdict)}</span></td>
+          <td><span class="badge ${verdictClass}">${cls.word}</span>${marker}</td>
         </tr>
       `;
     })
@@ -125,6 +161,7 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
     dateBadgeEl.textContent = `Catalog verified ${costAnalysis.verified_date}`;
   }
 
+  const zneAnalysed = costAnalysis.vendors.some((x) => x.neyman_saved_usd > 0 || x.zne_block_saved_usd > 0);
   tbodyEl.innerHTML = costAnalysis.vendors
     .map((v) => {
       const isSelected = v.provider_id === selectedProviderId;
@@ -146,7 +183,9 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
           ? `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.zne_block_saved_usd)}</span><div class="mono-muted">ZNE harm blocked</div>`
           : v.neyman_saved_usd > 0
             ? `<span style="color:var(--good);font-weight:700;">+${formatUsd(v.neyman_saved_usd)}</span><div class="mono-muted">Neyman split</div>`
-            : `<span class="mono-muted">—</span><div class="mono-muted">No ZNE active</div>`;
+            : zneAnalysed
+              ? `<span class="mono-muted">$0.00</span><div class="mono-muted">Price unchanged (minimum charge)</div>`
+              : `<span class="mono-muted">—</span><div class="mono-muted">No ZNE analysis</div>`;
 
       const evalCount = Number(v.vqa_evals_reference || 1);
       const offloadCell =

@@ -1,82 +1,49 @@
 ---
-tags: [home, map-of-content, qvm]
-type: index
+title: Welcome to QVM
+group: Start here
+order: 10
+summary: What QVM is, what you can do with it, and where to start reading.
 ---
-# 🌀 Quantum Virtual Machine (QVM) Knowledge Vault
+# Welcome to QVM
 
-Welcome to the central knowledge vault for the **Quantum Virtual Machine (QVM)**, a hardware-agnostic quantum execution runtime designed under the "Write Once, Run Anywhere" (WORA) philosophy. 
+QVM (Quantum Virtual Machine) is a quantum circuit simulator that runs in your browser. It answers two questions every quantum programmer eventually asks: **what does my circuit actually do**, and **is it ready for real quantum hardware?**
 
-This Obsidian vault maps out the core compiler components, parser engines, topological mapping transpilers, simulation engines (Statevector and Matrix Product State), noise models, variational quantum algorithms, and API layers that power the system.
+You write a circuit, see its exact answer, add the kind of noise a real chip has, and then let **Pre-Flight** test the circuit on several simulated chips before you spend money on a cloud quantum computer (a *QPU*, quantum processing unit).
 
----
+![The QVM workflow: write a circuit, run it ideally, add realistic noise, run a Pre-Flight check, and read the verdict.](diagram:workbench-flow)
 
-## 🗺️ Navigation Map of Content (MoC)
+## What you can do here
 
-Select a node to dive into the technical specifications and mathematical definitions:
+- **Write and run circuits** in OpenQASM 2, OpenQASM 3 or JSON, and see the result as a probability chart and a circuit diagram.
+- **Compare ideal and noisy results.** Every circuit first runs on a perfect, noiseless simulator; one click adds the noise of a simulated chip so you can see what hardware errors cost you.
+- **See how a circuit fits a chip.** Real chips only connect some qubits to each other, so QVM places your qubits on the chip and adds SWAP gates where needed. You can view the result in your own qubit names (*logical*) or the chip's (*physical*).
+- **Run a Pre-Flight check** to get a GO, CAUTION or BLOCK verdict, advice on whether error mitigation (ZNE) is worth it, and an estimated price on six cloud QPUs.
+- **Learn by doing.** Code examples in these docs have an **Open in Studio & run** button that loads the circuit and runs it for you.
 
-```mermaid
-graph TD
-    Home["QVM Home (v0.5.1)"] --> SysArch["System Architecture"]
-    Home --> Parser["OpenQASM 3 Parsing & AST"]
-    Home --> IR["Intermediate Representation"]
-    Home --> Transpiler["Transpilation & Risk-FSABRE Routing"]
-    Home --> Decomposer["Gate Decomposition"]
-    Home --> Statevector["Exact Statevector & Density Matrix"]
-    Home --> MPS["Matrix Product State (MPS)"]
-    Home --> Noise["Noise, Drift, ZNE & Pre-Flight Cost"]
-    Home --> VQA["Variational Quantum Algorithms"]
-    Home --> WebAPI["FastAPI & Zero-Build Workbench"]
-```
+## The three modes
 
-### 🏢 1. System Design & Intermediate Representation
-* **[System Architecture](/docs/100_System_Architecture)**: The high-level architectural pipeline, decoupling layers, and external library interfaces (Qiskit, Cirq).
-* **[Intermediate Representation](/docs/300_Intermediate_Representation)**: The central data container (`QuantumCircuit`), parameter bindings (`Parameter`, `ParameterExpression`), and JSON/OpenQASM serialization definitions.
+The tabs at the top of the page switch between three modes:
 
-### 📡 2. Input Ingestion & Compiler Frontend
-* **[OpenQASM3 Parsing and AST](/docs/200_OpenQASM3_Parsing_and_AST)**: Lark grammar parser specifications (`qasm3.lark`), AST processing, and translation of classical flow statements (while/for loops, conditional branches).
+| Mode | Use it to |
+| --- | --- |
+| **Studio** | Write or load a circuit, run it, and read the results. |
+| **Pre-Flight & QPU Cost** | Check a circuit against simulated chips and see what it would cost on real ones. |
+| **Docs & History** | Read these guides, and look back at the runs you made in this browser. |
 
-### ⚙️ 3. Transpilation & Topology Routing
-* **[Transpilation and Routing](/docs/400_Transpilation_and_Routing)**: Graph connectivity constraints (`TargetArchitecture`), pathfinding mapping, and comparative analysis of **Greedy (BFS)** routing versus **SABRE** lookahead heuristics.
-* **[Gate Decomposition](/docs/450_Gate_Decomposition)**: Decomposing non-native gates (e.g. Toffoli/CCX) into hardware-primitive basis sets (`id, rz, sx, x, cx`).
+## Where to start
 
-### 🧮 4. Execution Engines (Simulators)
-* **[Exact Statevector Simulation](/docs/500_Exact_Statevector_Simulation)**: Exact statevector linear algebra operations, Kronecker tensor-product construction, vectorized index permutation maps for multi-qubit gates, projective measurement, and classical register updates.
-* **[Matrix Product State Simulation](/docs/550_Matrix_Product_State_Simulation)**: 1D Tensor Network simulator using Matrix Product State chains of 3-rank tensors, SVD-based bond-dimension truncation, local gate contraction, and measurement collapse.
+1. **New to QVM?** Take the five-minute tour in [Getting started](/docs/010_Getting_Started).
+2. **Want to understand every panel?** Read [Studio](/docs/020_Using_Studio), then [Reading your results](/docs/030_Reading_Results).
+3. **Planning a run on real hardware?** Go to [Pre-Flight checks](/docs/040_PreFlight_Checks).
+4. **Learning quantum computing?** The tutorials start with [Circuit basics](/docs/710_Tutorial_Quantum_Circuit_Basics). They are being rewritten for the Workbench, so some still show Python first.
 
-### 🌡️ 5. Noise & Quantum Hardware Profiling
-* **[Noise and Hardware Profiles](/docs/600_Noise_and_Hardware_Profiles)**: Composable noise system using Monte Carlo Kraus trajectories, thermal relaxation models ($T_1, T_2$), readout confusion matrices, and physical hardware profiles (IBM Manila/Lagos).
+> [!NOTE]
+> The chips you can pick, such as `fake_5q_drifting`, are simulated models with realistic error rates, not real devices. Prices come from the cloud vendors' published pricing formulas; the cost table shows the date the price list was last checked. Treat every price as an estimate.
 
-### 🧬 6. Variational & Application Layers
-* **[Variational Quantum Algorithms](/docs/700_Variational_Quantum_Algorithms)**: Variational Quantum Eigensolver (VQE) and Quantum Approximate Optimization Algorithm (QAOA) implementations, analytical gradients (Parameter Shift Rule), and scipy minimizer configurations.
-* **[Tutorial 1: Quantum Circuit Basics](/docs/710_Tutorial_Quantum_Circuit_Basics)**: Qubits, superposition, gates ($X, H, R_y$), projective measurement, and REST API calls.
-* **[Tutorial 2: Quantum Entanglement](/docs/720_Tutorial_Quantum_Entanglement)**: Bell state $|\Phi^+\rangle$, CNOT correlations, exact state evolution, and Qiskit/Cirq export.
-* **[Tutorial 3: Grover's Search Algorithm](/docs/730_Tutorial_Grovers_Algorithm)**: 3-qubit unstructured search marking $|101\rangle$, phase oracle, diffusion operator, and probability amplification.
-* **[Tutorial 4: Quantum Teleportation](/docs/740_Tutorial_Quantum_Teleportation)**: Dynamic circuits in OpenQASM 3: 3-qubit protocol, mid-circuit measurement, and classical conditional corrections.
-* **[Tutorial 5: Variational Quantum Eigensolver](/docs/750_Tutorial_VQE_Ground_State)**: $\text{H}_2$ ground-state energy in STO-3G, parameterized ansatz, Pauli expectation values, and classical optimization.
+## Words you will see often
 
-### 🌐 7. Web API & Developer Services
-* **[Web API and Dashboard](/docs/800_Web_API_and_Dashboard)**: FastAPI endpoint specification, request/response payload structures, CLI mapping, and the interactive dashboard user interface.
-* **[REST API Reference: /run](/docs/810_REST_API_Reference)**: Complete reference for `/run`, Pydantic schemas, validation rules, status codes, curl, and Python requests examples.
-
----
-
-## 🚀 Architectural Pipeline Flow
-
-Every circuit executed in the QVM moves linearly through the following transformation pipeline:
-
-```mermaid
-sequenceDiagram
-    participant User as Web UI / CLI
-    participant Parser as Lark Parser
-    participant Decomposer as Gate Decomposer
-    participant Transpiler as Qubit Router
-    participant Simulator as Simulator (SV / MPS)
-    participant Output as Visualizer / API
-
-    User->>Parser: OpenQASM 3.0 String / JSON
-    Parser->>Decomposer: Parse to Logical IR (QuantumCircuit)
-    Decomposer->>Transpiler: Decompose to Native Gates
-    Transpiler->>Simulator: Map to Physical Topology (SWAP insertion)
-    Simulator->>Output: Stochastic Simulation (with Noise)
-    Output-->>User: Statevector Probs / Sample Counts / Matplotlib Plots
-```
+- **Qubit:** the quantum version of a bit. Written `q[0]`, `q[1]`, … in your circuit.
+- **Shot:** one run of the circuit ending in a measurement. Real hardware is run for many shots and the results are counted.
+- **Noise:** errors a real chip adds to every gate and measurement.
+- **Logical vs. physical qubit:** your qubit `q[1]` (logical) may end up on the chip's qubit `P3` (physical).
+- **Fidelity:** how close a noisy result is to the ideal one, from 0% to 100%.

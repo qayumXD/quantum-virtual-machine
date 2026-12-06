@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.6">
+  <style>
+    .mark { stroke: #3b5bdb; } .dot { fill: #3b5bdb; } .bg { fill: #e8edff; }
+    @media (prefers-color-scheme: dark) { .mark { stroke: #8ea8ff; } .dot { fill: #8ea8ff; } .bg { fill: #141b2d; } }
+  </style>
+  <rect class="bg" x="0" y="0" width="24" height="24" rx="5" />
+  <circle class="mark" cx="12" cy="12" r="8.2" />
+  <ellipse class="mark" cx="12" cy="12" rx="8.2" ry="3.4" transform="rotate(30 12 12)" />
+  <ellipse class="mark" cx="12" cy="12" rx="8.2" ry="3.4" transform="rotate(-30 12 12)" />
+  <circle class="dot" cx="12" cy="12" r="2" />
+</svg>

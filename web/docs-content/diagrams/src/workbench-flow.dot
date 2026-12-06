@@ -1,0 +1,16 @@
+// The student workflow through the three Workbench modes.
+digraph workbench_flow {
+  graph [rankdir=LR, bgcolor="transparent", nodesep=0.25, ranksep=0.28, pad=0.1];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=15,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.12,0.07", penwidth=1.2];
+  edge  [color="@muted", fontname="Helvetica", fontsize=12, fontcolor="@muted", arrowsize=0.7, penwidth=1.2];
+
+  write   [label="1  Write or load\na circuit", fillcolor="@accent-soft", color="@accent"];
+  ideal   [label="2  Run ideal\n(exact answer)"];
+  noisy   [label="3  Add realistic\nnoise"];
+  pre     [label="4  Pre-Flight\ncheck"];
+  verdict [label="5  Verdict\nGO · CAUTION · BLOCK", fillcolor="@good-soft", color="@good"];
+
+  write -> ideal -> noisy -> pre -> verdict;
+  verdict -> write [label="fix and retry", style=dashed, constraint=false];
+}

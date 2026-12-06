@@ -1,4 +1,8 @@
 ---
+title: 3 · Grover's search
+group: Tutorials
+order: 30
+status: legacy
 tags: [tutorial, grover, quantum-search, oracle, diffusion-operator, openqasm3]
 ---
 

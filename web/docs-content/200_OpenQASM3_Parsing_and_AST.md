@@ -1,4 +1,8 @@
 ---
+title: OpenQASM 3 parsing
+group: Concepts
+order: 20
+status: legacy
 tags: [parser, compiler-frontend, openqasm3, lark, ast, control-flow]
 ---
 # 📡 OpenQASM 3.0 Parsing and AST Translation

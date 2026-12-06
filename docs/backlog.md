@@ -11,13 +11,13 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | `BL-005` | Low | Workspace Customization Hygiene (Antigravity) | [.gitignore](../.gitignore#L108) | **Resolved** (Legacy Aug 23 `.agents/` scratch runs removed and merged `feat/truthful-landing` local branch deleted) |
 | `BL-006` | Medium | Empirical Runtime Pricing Calibration | [src/qvm/pricing_catalog.json](../src/qvm/pricing_catalog.json), [src/qvm/cost.py](../src/qvm/cost.py) | Open (Calibrate IBM Quantum & Azure Rigetti active-second range bounds empirically against live `job.metrics()["usage"]["quantum_seconds"]` logs) |
 | `BL-007` | Medium | OWASP Top 10 A01:2021 Broken Access Control | [api/app.py](../api/app.py) (`/run` persistence block) | Open (anonymous `/run` still inserts into `simulation_runs` when remote persistence is enabled) |
-| `BL-008` | Medium | Decision-Making Under Uncertainty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (verdict thresholds) | Open |
-| `BL-009` | Medium | WCAG 2.2 SC 4.1.3 Status Messages | [web/index.html](../web/index.html), [web/js/app.js](../web/js/app.js) | Open |
+| `BL-008` | Medium | Decision-Making Under Uncertainty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (verdict thresholds) | **Partially mitigated** (UI marks chips whose p5 CI overlaps the winner as *Tie* and says so in the verdict card; server thresholds still use the point estimate) |
+| `BL-009` | Medium | WCAG 2.2 SC 4.1.3 Status Messages | [web/index.html](../web/index.html), [web/js/app.js](../web/js/app.js) | **Resolved** (ticking seconds moved to `aria-hidden` spans; status text announced once) |
 | `BL-010` | Medium | Public Exception Contract / Strict Interop (`AGENTS.md` §3) | [src/qvm/qasm3_parser.py](../src/qvm/qasm3_parser.py) | Open |
 | `BL-011` | Low | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py) (`_require_persistence_auth`) | Open |
 | `BL-012` | Low | Numerical Honesty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (`min_recommended_shots_neyman_range`) | Open |
-| `BL-013` | Low | WCAG 2.2 SC 2.3.3 Animation from Interactions | [web/styles/components.css](../web/styles/components.css) (`.pf-spinner`) | Open |
-| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | Accepted (Mermaid shown as labelled source; zero-CDN constraint) |
+| `BL-013` | Low | WCAG 2.2 SC 2.3.3 Animation from Interactions | [web/styles/components.css](../web/styles/components.css) (`.pf-spinner`) | **Resolved** (`prefers-reduced-motion` stops the spinner and transitions) |
+| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **In progress** (Docs Phase 1 adds build-time Graphviz SVG diagrams; legacy Mermaid blocks remain as labelled source until their pages are rewritten in Phases 2–3) |
 
 ---
 

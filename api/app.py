@@ -321,19 +321,59 @@ def list_devices():
     return {"devices": out}
 
 
+# Sidebar groups in reading order (student / UI-first information architecture).
+DOC_GROUPS = ["Start here", "Use the Workbench", "Tutorials", "Concepts", "Reference"]
+_FRONTMATTER_RE = re.compile(r"^---\r?\n([\s\S]*?)\r?\n---\r?\n*")
+
+
+def _parse_doc(slug: str, raw: str) -> Tuple[Dict[str, Any], str]:
+    """Split a docs page into (metadata, body). Front matter is flat ``key: value`` lines.
+
+    Recognised keys: ``title``, ``group`` (one of DOC_GROUPS), ``order`` (int), ``summary``,
+    ``status`` (``current`` or ``legacy``). Missing keys fall back to the first ``# heading``
+    and the numeric filename prefix so older pages still list sensibly.
+    """
+    meta: Dict[str, Any] = {}
+    m = _FRONTMATTER_RE.match(raw)
+    body = raw[m.end():] if m else raw
+    if m:
+        for line in m.group(1).splitlines():
+            key, sep, value = line.partition(":")
+            if sep and key.strip() and not key.startswith((" ", "\t")):
+                meta[key.strip().lower()] = value.strip().strip('"').strip("'")
+    prefix_match = re.match(r"^(\d+)_", slug)
+    prefix = int(prefix_match.group(1)) if prefix_match else 999
+    title = meta.get("title")
+    if not title:
+        h1 = re.search(r"^#\s+(.+)$", body, flags=re.M)
+        # Drop leading emoji / symbols from legacy headings ("🏗️ System Architecture").
+        title = re.sub(r"^[^\w(]+", "", h1.group(1)).strip() if h1 else ""
+        title = title or re.sub(r"^\d+_", "", slug).replace("_", " ")
+    group = meta.get("group") if meta.get("group") in DOC_GROUPS else "Concepts"
+    try:
+        order = int(meta.get("order", prefix))
+    except ValueError:
+        order = prefix
+    info = {
+        "slug": slug,
+        "prefix": f"{prefix:03d}",
+        "title": title,
+        "group": group,
+        "order": order,
+        "summary": meta.get("summary", ""),
+        "status": "legacy" if meta.get("status") == "legacy" else "current",
+    }
+    return info, body
+
+
 @app.get("/api/docs")
 def list_docs():
-    """List bundled QVM Markdown guides and tutorials cleanly."""
+    """List bundled docs pages with sidebar metadata, sorted by group then order."""
     if not _DOCS_DIR.is_dir():
-        return {"docs": []}
-    docs = []
-    for path in sorted(_DOCS_DIR.glob("*.md")):
-        slug = path.stem
-        prefix_match = re.match(r"^(\d+)_", slug)
-        prefix = prefix_match.group(1) if prefix_match else "999"
-        title = re.sub(r"^\d+_", "", slug).replace("_", " ")
-        docs.append({"slug": slug, "prefix": prefix, "title": title})
-    return {"docs": docs}
+        return {"docs": [], "groups": DOC_GROUPS}
+    docs = [_parse_doc(p.stem, p.read_text(encoding="utf-8"))[0] for p in _DOCS_DIR.glob("*.md")]
+    docs.sort(key=lambda d: (DOC_GROUPS.index(d["group"]), d["order"], d["slug"]))
+    return {"docs": docs, "groups": DOC_GROUPS}
 
 
 @app.get("/api/docs/{slug}")
@@ -344,11 +384,8 @@ def get_doc(slug: str):
     candidate = (_DOCS_DIR / f"{slug}.md").resolve()
     if not candidate.is_relative_to(_DOCS_DIR) or not candidate.is_file():
         raise HTTPException(status_code=404, detail="Documentation article not found")
-    raw = candidate.read_text(encoding="utf-8")
-    # Strip optional YAML frontmatter cleanly
-    content = re.sub(r"^---\r?\n[\s\S]*?\r?\n---\r?\n*", "", raw)
-    title = re.sub(r"^\d+_", "", slug).replace("_", " ")
-    return {"slug": slug, "title": title, "content": content}
+    info, content = _parse_doc(slug, candidate.read_text(encoding="utf-8"))
+    return {**info, "content": content}
 
 
 @app.get("/circuits")

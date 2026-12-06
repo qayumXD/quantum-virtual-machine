@@ -5,10 +5,18 @@ import { PRESETS, detectSourcePayload, estimateQubitAndGateCounts } from "./pres
 import { computeCircuitMetrics, renderCircuitSvg } from "./circuit-svg.js";
 import { renderTopologySvg } from "./topology-svg.js";
 import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
-import { formatUsd, renderCostTable, renderHelpVsHarmPanel, renderTopologyTable } from "./cost-panel.js";
+import {
+  classifyTopologies,
+  formatUsd,
+  renderCostTable,
+  renderHelpVsHarmPanel,
+  renderTopologyTable,
+  zneVerdictLabel,
+} from "./cost-panel.js";
 import {
   appendLocalHistory,
   clearLocalHistory,
+  hydrateDiagrams,
   renderHistoryView,
   renderSafeMarkdown,
 } from "./docs-history.js";
@@ -101,6 +109,16 @@ function updateEditorGutter() {
   $("editor-stats").textContent = `${stats.qubits} qubits · ${stats.gates} statements`;
 }
 
+// On single-column layouts results render below the editor and controls; bring them into view.
+function revealOnNarrow(id) {
+  if (!window.matchMedia("(max-width: 920px)").matches) return;
+  const el = $(id);
+  if (!el) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Wait for the freshly rendered results to lay out so the scroll target is final.
+  window.requestAnimationFrame(() => el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
+}
+
 function setStudioStale(stale) {
   const stack = $("panel-studio-cards");
   const banner = $("studio-stale-banner");
@@ -189,13 +207,24 @@ function buildRunPayload() {
 }
 
 function renderActiveTopologyGraph() {
-  const targetId =
-    (state.mode === "preflight" && state.lastPreflight?.recommended_topology) ||
-    $("cfg-device").value ||
-    "fake_5q_drifting";
+  // Always draw the chip a clicked fault will be injected on (Studio's device, or the drifting
+  // preview chip when Studio is ideal), so the map and Pre-Flight's fault target never disagree.
+  const studioDevice = $("cfg-device").value;
+  const targetId = studioDevice || "fake_5q_drifting";
 
   const devSpec = state.devices.find((d) => d.id === targetId || d.name === targetId) || state.devices[0];
-  $("topo-device-tag").textContent = devSpec ? devSpec.name : targetId;
+  const shownName = devSpec ? devSpec.name : targetId;
+  const best = state.lastPreflight?.recommended_topology;
+  $("topo-device-tag").textContent = studioDevice ? shownName : `${shownName} · preview`;
+  $("topo-device-tag").title = studioDevice
+    ? "Studio's selected device; clicked faults apply to this chip"
+    : "Studio is set to Ideal, so this drifting chip is shown as a preview; clicked faults apply to it";
+  const bestNote = $("topo-best-note");
+  if (bestNote) {
+    const showBest = state.mode === "preflight" && best && best !== shownName;
+    bestNote.textContent = showBest ? `Pre-Flight's best chip is ${best}.` : "";
+    bestNote.classList.toggle("is-hidden", !showBest);
+  }
 
   let degEdge = null;
   try {
@@ -206,18 +235,15 @@ function renderActiveTopologyGraph() {
   const degErr = Number($("cfg-degraded-err").value || 14) / 100.0;
 
   let layout = state.lastRun?.routing_layout || null;
-  let showFaultOnGraph = true;
   if (state.lastPreflight) {
     const matchRow = state.lastPreflight.topologies.find((r) => r.topology === (devSpec?.name || targetId));
     if (matchRow?.risk_layout) layout = matchRow.risk_layout;
-    if (matchRow && typeof matchRow.fault_injected === "boolean") {
-      showFaultOnGraph = matchRow.fault_injected;
-    }
   }
 
+  // The drawn chip is always the fault target, so a set fault is shown immediately (pending until re-run).
   renderTopologySvg($("topology-svg-container"), devSpec, {
     layout,
-    degradedEdge: showFaultOnGraph ? degEdge : null,
+    degradedEdge: degEdge,
     degradedError: degErr,
     onEdgeClick: (edgeStr) => {
       const cur = $("cfg-degraded-edge").value.trim().replace(/\s+/g, "");
@@ -498,10 +524,13 @@ function renderPreflightResults() {
   const p5Pct = bestRow ? (bestRow.drift_risk_p5 * 100).toFixed(1) : "—";
   const hvh = report.help_vs_harm;
   const zneAction = hvh?.zne_helps
-    ? `Enable ZNE + Neyman (${Number(hvh.neyman_shot_savings_pct || 0).toFixed(0)}% shot savings)`
+    ? `${zneVerdictLabel(hvh.verdict, true)} with a Neyman shot split (${Number(hvh.neyman_shot_savings_pct || 0).toFixed(0)}% fewer shots)`
     : hvh?.min_recommended_shots_neyman
-      ? `Block ZNE at ${Number(hvh.total_shots || 0).toLocaleString()} shots (break-even ≥ ${Number(hvh.min_recommended_shots_neyman).toLocaleString()} Neyman shots)`
-      : "Skip ZNE (raw equal-budget sampling wins)";
+      ? `Skip ZNE at ${Number(hvh.total_shots || 0).toLocaleString()} shots (it only pays off from about ${Number(hvh.min_recommended_shots_neyman).toLocaleString()} shots)`
+      : "Skip ZNE (plain shots give the smaller error)";
+  // Chips whose confidence range overlaps the winner's are statistically level with it.
+  const ties = [...classifyTopologies(report).entries()].filter(([, c]) => c.tie).map(([name]) => name);
+  const tieNote = ties.length ? ` Statistically tied with ${ties.join(", ")}.` : "";
 
   const selectedPid = $("cfg-provider").value;
   const vendorRow =
@@ -528,7 +557,7 @@ function renderPreflightResults() {
     $("pf-summary-title").textContent = `BLOCK hardware run — best worst-case fidelity is ${p5Pct}% on ${bestRow?.topology || "all topologies"}`;
   }
 
-  $("pf-summary-sub").textContent = `${zneAction}${costNote}.`;
+  $("pf-summary-sub").textContent = `${zneAction}${costNote}.${tieNote}`;
   $("btn-apply-recommended").classList.remove("is-hidden");
   if ($("btn-preflight-inline")) {
     $("btn-preflight-inline").textContent = "Re-run Pre-Flight";
@@ -603,6 +632,7 @@ async function handleRun({ isAutoInit = false } = {}) {
 
     renderStudioResults();
     setStudioStale(false);
+    if (!isAutoInit) revealOnNarrow("panel-studio-cards");
     addLog(
       isAutoInit
         ? `Initial demo loaded in ${data.execution_time_ms}ms (ideal Bell state).`
@@ -641,16 +671,16 @@ async function handlePreflight() {
   if ($("btn-preflight-inline")) $("btn-preflight-inline").disabled = true;
   $("btn-preflight-label").textContent = "Running Pre-Flight…";
   $("preflight-progress-row").classList.remove("is-hidden");
+  // The status text is announced once; the ticking seconds live in an aria-hidden span (WCAG 4.1.3).
   $("pf-progress-text").textContent = deepDrift
-    ? "Running deep 7Q DM drift benchmark… 0.0s"
-    : "Benchmarking topologies & drift tails… 0.0s";
+    ? "Running deep 7Q DM drift benchmark…"
+    : "Benchmarking topologies & drift tails…";
+  $("pf-progress-timer").textContent = " 0.0s";
 
   const timerId = window.setInterval(() => {
     const secs = ((performance.now() - tStart) / 1000).toFixed(1);
     $("btn-preflight-label").textContent = `Pre-Flight… ${secs}s`;
-    $("pf-progress-text").textContent = deepDrift
-      ? `Running deep 7Q DM drift benchmark… ${secs}s`
-      : `Benchmarking topologies & drift tails… ${secs}s`;
+    $("pf-progress-timer").textContent = ` ${secs}s`;
   }, 200);
 
   let payload;
@@ -695,8 +725,11 @@ async function handlePreflight() {
     const report = await api.preflight(payload, { signal: controller.signal });
     state.lastPreflight = report;
     renderPreflightResults();
-    addLog(`Pre-Flight complete in ${report.execution_time_ms}ms: ${report.summary}`, "success");
-    announce(`Pre-flight complete. ${report.summary}`);
+    revealOnNarrow("preflight-banner");
+    // Use the verdict card's plain words rather than the server's enum-laden summary string.
+    const verdictText = `${$("pf-summary-title").textContent}. ${$("pf-summary-sub").textContent}`;
+    addLog(`Pre-Flight complete in ${report.execution_time_ms} ms: ${verdictText}`, "success");
+    announce(`Pre-flight complete. ${verdictText}`);
   } catch (err) {
     if (err.aborted) {
       addLog("Pre-Flight check cancelled by user (the server stops its sweep too).", "info");
@@ -736,7 +769,9 @@ function setMode(mode) {
   if (!isDocs) {
     $("panel-studio-cards").classList.toggle("is-hidden", mode !== "studio");
     $("panel-preflight-cards").classList.toggle("is-hidden", mode !== "preflight");
-    if (mode === "preflight") renderActiveTopologyGraph();
+    // Pre-Flight mode has its own Run/Re-run button in the verdict card; avoid two buttons for one action.
+    $("btn-preflight").classList.toggle("is-hidden", mode === "preflight");
+    renderActiveTopologyGraph();
   } else if (state.docTab === "history") {
     renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
   } else if (!state.activeDocSlug && state.docs.length) {
@@ -744,26 +779,124 @@ function setMode(mode) {
   }
 }
 
-async function openDoc(slug) {
+function renderDocsNav(docs, groups) {
+  const order = groups.length ? groups : [...new Set(docs.map((d) => d.group))];
+  return order
+    .map((group) => {
+      const items = docs.filter((d) => d.group === group);
+      if (!items.length) return "";
+      const buttons = items
+        .map((d) => {
+          const older =
+            d.status === "legacy"
+              ? ` <span class="doc-nav-older" title="Older page, being rewritten">older</span>`
+              : "";
+          return `<li><button type="button" class="doc-nav-item" data-slug="${escapeHtml(d.slug)}">${escapeHtml(d.title)}${older}</button></li>`;
+        })
+        .join("");
+      return `<section class="doc-nav-group"><h3 class="doc-nav-group-title">${escapeHtml(group)}</h3><ul>${buttons}</ul></section>`;
+    })
+    .join("");
+}
+
+function docSlugFromHash() {
+  const m = window.location.hash.match(/^#doc-([0-9A-Za-z_-]+)$/);
+  return m ? m[1] : null;
+}
+
+function renderDocExtras(doc) {
+  const body = $("docs-reader-body");
+  // Older pages are kept during the phased rewrite but say so up front.
+  if (doc.status === "legacy") {
+    body.insertAdjacentHTML(
+      "afterbegin",
+      `<p class="doc-legacy-note" role="note"><strong>Older page.</strong> Written before the current Workbench; device names, routing options and screenshots may differ. A rewrite is in progress.</p>`
+    );
+  }
+  // "On this page" for longer pages.
+  const heads = [...body.querySelectorAll("h2[id]")];
+  if (heads.length >= 3) {
+    const links = heads
+      .map((h) => `<li><a href="#${escapeHtml(h.id)}" data-doc-anchor="${escapeHtml(h.id)}">${escapeHtml(h.textContent)}</a></li>`)
+      .join("");
+    const firstHeading = body.querySelector("h1");
+    const toc = `<nav class="doc-toc" aria-label="On this page"><p class="doc-toc-title">On this page</p><ul>${links}</ul></nav>`;
+    if (firstHeading) firstHeading.insertAdjacentHTML("afterend", toc);
+    else body.insertAdjacentHTML("afterbegin", toc);
+  }
+  // Previous / next in sidebar order.
+  const idx = state.docs.findIndex((d) => d.slug === doc.slug);
+  const prev = idx > 0 ? state.docs[idx - 1] : null;
+  const next = idx >= 0 && idx < state.docs.length - 1 ? state.docs[idx + 1] : null;
+  if (prev || next) {
+    const link = (d, dir) =>
+      d
+        ? `<a class="doc-pager-link doc-pager-${dir}" href="#doc-${escapeHtml(d.slug)}" data-doc-slug="${escapeHtml(d.slug)}"><span>${dir === "prev" ? "← Previous" : "Next →"}</span><strong>${escapeHtml(d.title)}</strong></a>`
+        : "<span></span>";
+    body.insertAdjacentHTML("beforeend", `<nav class="doc-pager" aria-label="Previous and next page">${link(prev, "prev")}${link(next, "next")}</nav>`);
+  }
+}
+
+function openQasmInStudio(code, settings, title) {
+  $("circuit-editor").value = code;
+  // Tutorials pin their own settings; anything unspecified falls back to the ideal simulator.
+  $("cfg-device").value = settings.device || "";
+  $("cfg-engine").value = settings.engine || "statevector";
+  if (settings.shots) $("cfg-shots").value = String(settings.shots);
+  $("cfg-transpile").checked = Boolean(settings.device);
+  if (!settings.device) {
+    $("cfg-zne").checked = false;
+    ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
+  }
+  state.circTab = settings.device ? "physical" : "logical";
+  setSegmented("data-circ-tab", state.circTab);
+  clearParseError();
+  setMode("studio");
+  renderActiveTopologyGraph();
+  addLog(`Loaded '${title}' example into Studio (${settings.device || "ideal"}, ${$("cfg-engine").value}).`, "success");
+  handleRun();
+}
+
+async function openDoc(slug, { updateHash = true } = {}) {
   state.activeDocSlug = slug;
   document.querySelectorAll(".doc-nav-item").forEach((b) => {
-    b.classList.toggle("is-active", b.dataset.slug === slug);
+    const active = b.dataset.slug === slug;
+    b.classList.toggle("is-active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   });
   $("docs-reader-title").textContent = "Loading...";
   try {
     const doc = await api.getDoc(slug);
-    $("docs-reader-title").textContent = doc.title;
-    $("docs-reader-body").innerHTML = renderSafeMarkdown(doc.content);
-    $("docs-reader-body").querySelectorAll("[data-open-qasm]").forEach((btn) => {
+    if (state.activeDocSlug !== slug) return; // a newer click won the race
+    $("docs-reader-title").textContent = doc.group ? `${doc.group} · ${doc.title}` : doc.title;
+    const body = $("docs-reader-body");
+    body.innerHTML = renderSafeMarkdown(doc.content);
+    renderDocExtras(doc);
+    body.scrollTop = 0;
+    if (updateHash && window.location.hash !== `#doc-${slug}`) {
+      history.replaceState(null, "", `#doc-${slug}`);
+    }
+    hydrateDiagrams(body);
+    body.querySelectorAll("[data-open-qasm]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        $("circuit-editor").value = btn.getAttribute("data-open-qasm") || "";
-        clearParseError();
-        setStudioStale(false);
-        setMode("studio");
-        addLog(`Loaded tutorial circuit from '${doc.title}' into Studio.`, "success");
+        let settings = {};
+        try {
+          settings = JSON.parse(btn.getAttribute("data-open-settings") || "{}");
+        } catch {
+          settings = {};
+        }
+        openQasmInStudio(btn.getAttribute("data-open-qasm") || "", settings, doc.title);
       });
     });
-    $("docs-reader-body").querySelectorAll("[data-doc-slug]").forEach((link) => {
+    body.querySelectorAll("[data-doc-anchor]").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        const target = document.getElementById(link.getAttribute("data-doc-anchor"));
+        if (target) target.scrollIntoView({ block: "start" });
+      });
+    });
+    body.querySelectorAll("[data-doc-slug]").forEach((link) => {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         const targetSlug = link.getAttribute("data-doc-slug");
@@ -818,16 +951,48 @@ function renderExportContent() {
   }
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, { remember = true } = {}) {
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem(THEME_KEY, theme);
-  $("theme-label").textContent = theme === "dark" ? "Light Lab" : "Dark Lab";
+  if (remember) {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* storage unavailable: theme still applies for this visit */
+    }
+  }
+  // The button names the theme it switches to.
+  const next = theme === "dark" ? "Light" : "Dark";
+  $("theme-label").textContent = `${next} theme`;
+  $("btn-theme-toggle").setAttribute("aria-label", `Switch to ${next.toLowerCase()} theme`);
+}
+
+function initialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "dark" || saved === "light") return { theme: saved, saved: true };
+  } catch {
+    /* fall through to the OS preference */
+  }
+  const prefersLight = window.matchMedia?.("(prefers-color-scheme: light)").matches;
+  return { theme: prefersLight ? "light" : "dark", saved: false };
 }
 
 async function init() {
   // Restore theme & session savings
-  const savedTheme = localStorage.getItem(THEME_KEY) || "dark";
-  applyTheme(savedTheme);
+  // Follow the OS light/dark preference until the user picks a theme explicitly.
+  const start = initialTheme();
+  applyTheme(start.theme, { remember: start.saved });
+  if (!start.saved) {
+    window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", (e) => {
+      let saved = null;
+      try {
+        saved = localStorage.getItem(THEME_KEY);
+      } catch {
+        saved = null;
+      }
+      if (!saved) applyTheme(e.matches ? "light" : "dark", { remember: false });
+    });
+  }
   updateSessionSavings(0);
   $("footer-api-host").textContent = `API: ${API_BASE}`;
 
@@ -871,6 +1036,22 @@ async function init() {
       renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab, state.regTab);
     });
   });
+
+  // The chart is drawn at its container's width; redraw when that width changes (rotation, resize).
+  if ("ResizeObserver" in window) {
+    let lastWidth = 0;
+    let pending = null;
+    new ResizeObserver((entries) => {
+      const width = Math.round(entries[0].contentRect.width);
+      if (!state.lastRun || Math.abs(width - lastWidth) < 8) return;
+      lastWidth = width;
+      window.clearTimeout(pending);
+      pending = window.setTimeout(
+        () => renderDistributionChart($("dist-chart-container"), state.lastRun, state.distTab, state.regTab),
+        120
+      );
+    }).observe($("dist-chart-container"));
+  }
 
   $("btn-noise-step").addEventListener("click", () => applyNoiseStep($("btn-noise-step").dataset.target));
 
@@ -1080,8 +1261,12 @@ async function init() {
     const slowTimer = window.setInterval(() => {
       const secs = Math.floor((performance.now() - t0) / 1000);
       if (secs >= 2) {
-        coldBanner.classList.remove("is-hidden");
-        coldText.textContent = `Waking hosted QVM API container… (${secs}s — free-tier cold starts typically take 15–40s)`;
+        const waking = "Waking the hosted QVM server. Free-tier cold starts usually take 15–40 s; you can keep editing.";
+        if (coldBanner.classList.contains("is-hidden") || coldText.textContent !== waking) {
+          coldBanner.classList.remove("is-hidden");
+          coldText.textContent = waking; // announced once
+        }
+        $("cold-start-timer").textContent = ` (${secs}s)`;
         $("health-text").textContent = `Waking API… ${secs}s`;
       }
     }, 500);
@@ -1106,6 +1291,7 @@ async function init() {
         $("health-text").textContent = "API Offline";
         coldDot.className = "status-dot is-error";
         coldText.textContent = `Could not reach QVM API (${API_BASE}). Verify the server is running or retry.`;
+        $("cold-start-timer").textContent = "";
         retryBtn.classList.remove("is-hidden");
         coldBanner.classList.remove("is-hidden");
         addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
@@ -1132,15 +1318,16 @@ async function init() {
       const docRes = await api.listDocs();
       state.docs = docRes.docs || [];
       if ($("docs-count-badge")) $("docs-count-badge").textContent = String(state.docs.length);
-      $("docs-nav-list").innerHTML = state.docs
-        .map(
-          (d) =>
-            `<button type="button" class="doc-nav-item" data-slug="${escapeHtml(d.slug)}">${escapeHtml(d.title)}</button>`
-        )
-        .join("");
+      $("docs-nav-list").innerHTML = renderDocsNav(state.docs, docRes.groups || []);
       $("docs-nav-list").querySelectorAll(".doc-nav-item").forEach((btn) => {
         btn.addEventListener("click", () => openDoc(btn.dataset.slug));
       });
+      const hashSlug = docSlugFromHash();
+      if (hashSlug && state.docs.some((d) => d.slug === hashSlug)) {
+        state.activeDocSlug = null;
+        setMode("docs");
+        openDoc(hashSlug, { updateHash: false });
+      }
     } catch (err) {
       addLog(`Could not load docs index: ${err.message}`, "error");
     }

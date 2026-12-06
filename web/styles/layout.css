@@ -189,8 +189,17 @@ body {
 
 /* Breakpoints: Tablet & Reflow (768px and below) */
 @media (max-width: 920px) {
+  /* Tablet/phone: the stacked header scrolls away instead of pinning ~200px over the content
+     (WCAG 2.2 2.4.11 Focus Not Obscured). */
   .app-header {
     padding: 8px 12px;
+    position: static;
+  }
+
+  /* Results scrolled into view after a run keep a little breathing room at the top. */
+  #panel-studio-cards,
+  #preflight-banner {
+    scroll-margin-top: 12px;
   }
 
   .app-main {
@@ -211,14 +220,28 @@ body {
 }
 
 @media (max-width: 560px) {
-  .control-grid,
-  .kpi-strip {
+  .control-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* 2 × 2 result cards on phones instead of four full-width rows. */
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .mode-nav {
     width: 100%;
     overflow-x: auto;
+  }
+
+  .mode-tab {
+    white-space: nowrap;
+  }
+
+  /* The version already shows in the health pill; keep the phone header to fewer rows. */
+  #app-version-pill {
+    display: none;
   }
 
   .panel-bar {

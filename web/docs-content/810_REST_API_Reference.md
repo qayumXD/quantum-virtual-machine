@@ -1,4 +1,8 @@
 ---
+title: REST API
+group: Reference
+order: 20
+status: legacy
 tags: [api, reference, rest, preflight, cost]
 type: reference
 ---

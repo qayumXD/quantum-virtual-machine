@@ -1,4 +1,8 @@
 ---
+title: Statevector simulation
+group: Concepts
+order: 50
+status: legacy
 tags: [simulation, statevector, linear-algebra, vectorization, numpy, measurement]
 ---
 # 🧮 Exact Statevector Simulation

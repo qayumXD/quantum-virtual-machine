@@ -1,4 +1,8 @@
 ---
+title: Noise and hardware profiles
+group: Concepts
+order: 60
+status: legacy
 tags: [noise, kraus-operators, monte-carlo, thermal-relaxation, hardware-profiles, simulation]
 ---
 # 🌡️ Quantum Noise and Hardware Profiles

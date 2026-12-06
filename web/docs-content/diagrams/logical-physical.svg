@@ -1,0 +1,69 @@
+<svg class="doc-diagram-svg" data-diagram="logical-physical" data-source-sha256="8433c0192826ac8d3004585f631093c24769a6f9c9a410fd3aca31af9f65ac6a" style="max-width:1025px" focusable="false"
+ viewBox="0.00 0.00 769.00 197.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 185.8)">
+<g id="clust1" class="cluster">
+<path fill="none" stroke="var(--border-control)" stroke-dasharray="5,2" d="M12,-8C12,-8 180.25,-8 180.25,-8 186.25,-8 192.25,-14 192.25,-20 192.25,-20 192.25,-138 192.25,-138 192.25,-144 186.25,-150 180.25,-150 180.25,-150 12,-150 12,-150 6,-150 0,-144 0,-138 0,-138 0,-20 0,-20 0,-14 6,-8 12,-8"/>
+<text xml:space="preserve" text-anchor="middle" x="96.12" y="-133.65" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-secondary)">Your circuit (logical qubits)</text>
+</g>
+<g id="clust2" class="cluster">
+<path fill="none" stroke="var(--border-control)" stroke-dasharray="5,2" d="M286.25,-62C286.25,-62 727.25,-62 727.25,-62 733.25,-62 739.25,-68 739.25,-74 739.25,-74 739.25,-155 739.25,-155 739.25,-161 733.25,-167 727.25,-167 727.25,-167 286.25,-167 286.25,-167 280.25,-167 274.25,-161 274.25,-155 274.25,-155 274.25,-74 274.25,-74 274.25,-68 280.25,-62 286.25,-62"/>
+<text xml:space="preserve" text-anchor="middle" x="506.75" y="-150.65" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-secondary)">Device fake_5q_drifting (physical qubits)</text>
+</g>
+<g id="node1" class="node">
+<ellipse fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" cx="95.62" cy="-98" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="95.62" y="-93.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">q[0]</text>
+</g>
+<g id="node3" class="node">
+<ellipse fill="var(--bg-elevated)" stroke="var(--accent-text)" stroke-width="1.2" cx="302.05" cy="-98" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="302.05" y="-93.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">P0</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="var(--accent-text)" stroke-dasharray="5,2" d="M115.86,-98C152.23,-98 231.22,-98 273.33,-98"/>
+<polygon fill="var(--accent-text)" stroke="var(--accent-text)" points="273.21,-100.45 280.21,-98 273.21,-95.55 273.21,-100.45"/>
+<text xml:space="preserve" text-anchor="middle" x="233.25" y="-101.25" font-family="var(--font-sans)" font-size="10.00" fill="var(--text-secondary)">placed on</text>
+</g>
+<g id="node2" class="node">
+<ellipse fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" cx="95.62" cy="-36" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="95.62" y="-31.32" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">q[1]</text>
+</g>
+<g id="node5" class="node">
+<ellipse fill="var(--bg-elevated)" stroke="var(--accent-text)" stroke-width="1.2" cx="530.25" cy="-90" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="530.25" y="-85.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">P2</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="var(--accent-text)" stroke-dasharray="5,2" d="M115.87,-34.86C170.58,-32.13 331.34,-27.56 459.45,-59 475.27,-62.88 491.99,-70.18 505.09,-76.72"/>
+<polygon fill="var(--accent-text)" stroke="var(--accent-text)" points="503.67,-78.74 511.01,-79.76 505.91,-74.38 503.67,-78.74"/>
+<text xml:space="preserve" text-anchor="middle" x="370.85" y="-49.18" font-family="var(--font-sans)" font-size="10.00" fill="var(--text-secondary)">placed on</text>
+</g>
+<g id="node4" class="node">
+<ellipse fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" cx="439.65" cy="-90" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="439.65" y="-85.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-secondary)">P1</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M322.19,-96.87C348.03,-95.35 393.81,-92.65 419.61,-91.12"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M321.01,-104.76C350.22,-114.83 409.78,-131.53 459.45,-121 478.52,-116.96 498.7,-107.33 512.43,-99.87"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M459.87,-90C474.74,-90 495.21,-90 510.06,-90"/>
+</g>
+<g id="node6" class="node">
+<ellipse fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" cx="620.85" cy="-90" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="620.85" y="-85.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-secondary)">P3</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M550.47,-90C565.34,-90 585.81,-90 600.66,-90"/>
+</g>
+<g id="node7" class="node">
+<ellipse fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" cx="711.45" cy="-103" rx="19.8" ry="19.8"/>
+<text xml:space="preserve" text-anchor="middle" x="711.45" y="-98.33" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-secondary)">P4</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M548.07,-99.87C561.8,-107.33 581.98,-116.96 601.05,-121 633.06,-127.79 670.8,-117.62 692.54,-110.03"/>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.6" d="M640.64,-92.76C655.57,-94.95 676.38,-98 691.38,-100.2"/>
+</g>
+</g>
+</svg>

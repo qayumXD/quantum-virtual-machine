@@ -1,4 +1,8 @@
 ---
+title: Transpilation and routing
+group: Concepts
+order: 40
+status: legacy
 tags: [transpiler, routing, graph-theory, sabre, greedy, connectivity]
 ---
 # ⚙️ Transpilation and Qubit Routing

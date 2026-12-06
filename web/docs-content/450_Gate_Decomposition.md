@@ -1,4 +1,8 @@
 ---
+title: Gate decomposition
+group: Concepts
+order: 45
+status: legacy
 tags: [decomposer, compilation-frontend, toffoli, ccx, basis-gates]
 ---
 # ⚙️ Gate Decomposition

@@ -135,6 +135,67 @@ function renderInlineMarkdown(raw) {
   return s.replace(/\u0000TOK(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || "");
 }
 
+const RUN_ENGINES = new Set(["statevector", "density_matrix", "mps"]);
+const DIAGRAM_BASE = "docs-content/diagrams/";
+const diagramCache = new Map();
+
+/**
+ * Inline pre-rendered diagrams (built by scripts/build_doc_diagrams.py) so their
+ * var(--token) colours follow the Workbench theme. Files are same-origin static assets;
+ * scripts, event handlers and external references are stripped defensively anyway.
+ */
+export async function hydrateDiagrams(rootEl) {
+  const figures = [...rootEl.querySelectorAll("figure.md-diagram[data-diagram]")];
+  await Promise.all(
+    figures.map(async (fig) => {
+      const name = fig.dataset.diagram;
+      const canvas = fig.querySelector(".md-diagram-canvas");
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !canvas) return;
+      try {
+        if (!diagramCache.has(name)) {
+          diagramCache.set(
+            name,
+            fetch(`${DIAGRAM_BASE}${name}.svg`).then((r) => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              return r.text();
+            })
+          );
+        }
+        const doc = new DOMParser().parseFromString(await diagramCache.get(name), "image/svg+xml");
+        const svg = doc.documentElement;
+        if (svg.nodeName.toLowerCase() !== "svg") throw new Error("not an SVG");
+        svg.querySelectorAll("script, foreignObject").forEach((n) => n.remove());
+        svg.querySelectorAll("*").forEach((n) => {
+          [...n.attributes].forEach((a) => {
+            if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !a.value.startsWith("#"))) n.removeAttribute(a.name);
+          });
+        });
+        svg.setAttribute("aria-hidden", "true");
+        canvas.replaceChildren(document.importNode(svg, true));
+      } catch (err) {
+        diagramCache.delete(name);
+        canvas.innerHTML = `<p class="helper-hint">Diagram unavailable (${escapeHtml(err.message)}).</p>`;
+      }
+    })
+  );
+}
+
+/**
+ * Parse allowlisted Studio settings from a code-fence info string, e.g.
+ * ```qasm device=fake_5q_drifting engine=density_matrix shots=1000
+ * Without settings, "Open in Studio & run" uses the ideal statevector simulator.
+ */
+export function parseRunSettings(info) {
+  const settings = { device: "", engine: "statevector" };
+  for (const token of String(info || "").split(/\s+/).slice(1)) {
+    const [key, value = ""] = token.split("=");
+    if (key === "device" && /^[a-z0-9_]{0,40}$/.test(value)) settings.device = value;
+    else if (key === "engine" && RUN_ENGINES.has(value)) settings.engine = value;
+    else if (key === "shots" && /^\d{1,5}$/.test(value) && Number(value) <= 50000) settings.shots = Number(value);
+  }
+  return settings;
+}
+
 function isTableSeparator(line) {
   return /^\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/.test(line.trim());
 }
@@ -155,6 +216,19 @@ export function renderSafeMarkdown(mdText) {
   let inCode = false;
   let codeLang = "";
   let codeBuf = [];
+  let codeSettings = {};
+  const usedIds = new Map();
+  const headingId = (raw) => {
+    const slug = String(raw)
+      .toLowerCase()
+      .replace(/[`*$\\]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const base = slug ? `doc-h-${slug}` : "doc-h";
+    const n = (usedIds.get(base) || 0) + 1;
+    usedIds.set(base, n);
+    return n === 1 ? base : `${base}-${n}`;
+  };
   let inMath = false;
   let mathBuf = [];
   let listTag = null;
@@ -183,7 +257,9 @@ export function renderSafeMarkdown(mdText) {
       flushQuote();
       if (!inCode) {
         inCode = true;
-        codeLang = trimmed.slice(3).trim().toLowerCase().split(/\s+/)[0] || "";
+        const info = trimmed.slice(3).trim();
+        codeLang = info.toLowerCase().split(/\s+/)[0] || "";
+        codeSettings = parseRunSettings(info);
         codeBuf = [];
       } else {
         const rawCode = codeBuf.join("\n");
@@ -198,7 +274,7 @@ export function renderSafeMarkdown(mdText) {
           const isQasm = isExplicitQasm || isUntaggedQasm;
           const langTag = codeLang ? `<span class="md-code-lang">${escapeHtml(codeLang)}</span>` : "";
           const openBtn = isQasm
-            ? `<button type="button" class="btn btn-accent-outline btn-sm code-open-btn" data-open-qasm="${escapeHtml(rawCode)}">Open in Studio</button>`
+            ? `<button type="button" class="btn btn-accent-outline btn-sm code-open-btn" data-open-qasm="${escapeHtml(rawCode)}" data-open-settings="${escapeHtml(JSON.stringify(codeSettings))}">Open in Studio &amp; run</button>`
             : "";
           out.push(`<div class="md-code-wrap">${langTag}<pre><code>${escapeHtml(rawCode)}</code></pre>${openBtn}</div>`);
         }
@@ -286,16 +362,28 @@ export function renderSafeMarkdown(mdText) {
     }
     flushQuote();
 
-    // Headings
+    // Pre-rendered diagram on its own line: ![Alt text](diagram:name)
+    // Greedy alt text so captions may contain brackets such as q[0].
+    const diagram = trimmed.match(/^!\[(.*)\]\(diagram:([a-z0-9][a-z0-9-]*)\)$/);
+    if (diagram) {
+      flushList();
+      const alt = diagram[1].trim() || "Diagram";
+      out.push(
+        `<figure class="md-diagram" data-diagram="${diagram[2]}"><div class="md-diagram-canvas" role="img" aria-label="${escapeHtml(alt)}"></div><figcaption>${renderInlineMarkdown(alt)}</figcaption></figure>`
+      );
+      continue;
+    }
+
+    // Headings (h2/h3 get stable ids for the "On this page" list)
     if (trimmed.startsWith("#### ")) {
       flushList();
       out.push(`<h4>${renderInlineMarkdown(trimmed.slice(5))}</h4>`);
     } else if (trimmed.startsWith("### ")) {
       flushList();
-      out.push(`<h3>${renderInlineMarkdown(trimmed.slice(4))}</h3>`);
+      out.push(`<h3 id="${headingId(trimmed.slice(4))}">${renderInlineMarkdown(trimmed.slice(4))}</h3>`);
     } else if (trimmed.startsWith("## ")) {
       flushList();
-      out.push(`<h2>${renderInlineMarkdown(trimmed.slice(3))}</h2>`);
+      out.push(`<h2 id="${headingId(trimmed.slice(3))}">${renderInlineMarkdown(trimmed.slice(3))}</h2>`);
     } else if (trimmed.startsWith("# ")) {
       flushList();
       out.push(`<h1>${renderInlineMarkdown(trimmed.slice(2))}</h1>`);
