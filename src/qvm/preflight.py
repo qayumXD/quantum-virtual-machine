@@ -284,14 +284,14 @@ def evaluate_zne_help_vs_harm(
     }
 
 
-def _bootstrap_percentile_ci(
+def _bootstrap_ci(
     samples: np.ndarray,
+    statistic: Callable[[np.ndarray], np.ndarray],
     *,
-    q: float = 5.0,
     n_boot: int = 400,
     rng: Optional[np.random.Generator] = None,
 ) -> List[float]:
-    """Non-parametric bootstrap 95% CI for percentile ``q`` of Monte Carlo drift samples."""
+    """Non-parametric bootstrap 95% CI of ``statistic`` (applied row-wise to resamples)."""
     arr = np.asarray(samples, dtype=float)
     if arr.size == 0:
         return [0.0, 0.0]
@@ -300,9 +300,66 @@ def _bootstrap_percentile_ci(
         return [val, val]
     gen = rng if rng is not None else np.random.default_rng(0)
     idx = gen.integers(0, arr.size, size=(n_boot, arr.size))
-    boot_vals = np.percentile(arr[idx], q, axis=1)
+    boot_vals = statistic(arr[idx])
     lo, hi = np.percentile(boot_vals, [2.5, 97.5])
+    return [float(lo), float(hi)]
+
+
+def _bootstrap_percentile_ci(
+    samples: np.ndarray,
+    *,
+    q: float = 5.0,
+    n_boot: int = 400,
+    rng: Optional[np.random.Generator] = None,
+) -> List[float]:
+    """Non-parametric bootstrap 95% CI for percentile ``q`` of Monte Carlo drift samples."""
+    lo, hi = _bootstrap_ci(samples, lambda m: np.percentile(m, q, axis=1), n_boot=n_boot, rng=rng)
     return [float(min(1.0, max(0.0, lo))), float(min(1.0, max(0.0, hi)))]
+
+
+ROUTING_STRATEGIES = ("sabre", "fsabre", "risk_fsabre", "zne_aware", "greedy")
+_LAYOUT_OPTIMISED = ("fsabre", "risk_fsabre", "zne_aware")
+
+
+def _route(
+    arch: TargetArchitecture,
+    strategy: str,
+    eval_qc: QuantumCircuit,
+    *,
+    risk_kappa: float = 2.0,
+    staleness_hours: float = 1.0,
+    noise_model: Optional[NoiseModel] = None,
+    observable: Optional[Hamiltonian] = None,
+) -> Tuple[QuantumCircuit, QuantumCircuit, Dict[int, int]]:
+    """Route ``eval_qc`` onto ``arch`` with one strategy (the single place Pre-Flight routes).
+
+    Returns ``(routed, expanded, final_layout)``: ``routed`` keeps SWAP gates (for drawing and
+    counting), ``expanded`` writes each SWAP as three CX gates (what noise and fidelity see).
+    """
+    if strategy not in ROUTING_STRATEGIES:
+        raise ValueError(f"Unknown routing strategy '{strategy}'. Expected one of {ROUTING_STRATEGIES}.")
+    kwargs: Dict[str, Any] = {"restore_mapping": False, "optimize_layout": strategy in _LAYOUT_OPTIMISED}
+    if strategy in ("risk_fsabre", "zne_aware"):
+        kwargs.update(risk_kappa=risk_kappa, staleness_hours=staleness_hours)
+    if strategy == "zne_aware":
+        kwargs.update(noise_model=noise_model, observable=observable)
+    transpiler = Transpiler(arch, strategy=strategy, **kwargs)
+    routed = transpiler.transpile(eval_qc)
+    layout = dict(transpiler.last_final_layout or {i: i for i in range(eval_qc.num_qubits)})
+    return routed, Transpiler._expand_swaps_to_cx(routed), layout
+
+
+def _circuit_depth(circuit: QuantumCircuit) -> int:
+    """Number of time steps when every gate starts as soon as its qubits are free."""
+    level = [0] * circuit.num_qubits
+    for op in circuit.operations:
+        qs = [int(q) for q in op.get("qubits") or []]
+        if not qs or op["name"] in ("barrier", "label", "jump", "classical_op"):
+            continue
+        start = max(level[q] for q in qs)
+        for q in qs:
+            level[q] = start + 1
+    return max(level, default=0)
 
 
 def _apply_degraded_override(
@@ -433,27 +490,10 @@ def run_preflight_advisor(
         can_dm = (n_phys <= 7) and (not is_dyn) and (psi_ideal is not None)
 
         # Compile baseline Hop-SABRE, static F-SABRE, and Drift-Robust Risk-FSABRE
-        t_sabre = Transpiler(arch, strategy="sabre", restore_mapping=False, expand_swaps=True)
-        qc_sabre = t_sabre.transpile(eval_qc)
-        lay_sabre = dict(t_sabre.last_final_layout or {i: i for i in range(eval_qc.num_qubits)})
-
-        t_fsabre = Transpiler(
-            arch, strategy="fsabre", restore_mapping=False, optimize_layout=True, expand_swaps=True
-        )
-        qc_fsabre = t_fsabre.transpile(eval_qc)
-        lay_fsabre = dict(t_fsabre.last_final_layout or {i: i for i in range(eval_qc.num_qubits)})
-
-        t_risk = Transpiler(
-            arch,
-            strategy="risk_fsabre",
-            restore_mapping=False,
-            risk_kappa=risk_kappa,
-            staleness_hours=staleness_hours,
-            optimize_layout=True,
-            expand_swaps=True,
-        )
-        qc_risk = t_risk.transpile(eval_qc)
-        lay_risk = dict(t_risk.last_final_layout or {i: i for i in range(eval_qc.num_qubits)})
+        route_kw = dict(risk_kappa=risk_kappa, staleness_hours=staleness_hours)
+        _, qc_sabre, lay_sabre = _route(arch, "sabre", eval_qc, **route_kw)
+        _, qc_fsabre, lay_fsabre = _route(arch, "fsabre", eval_qc, **route_kw)
+        _, qc_risk, lay_risk = _route(arch, "risk_fsabre", eval_qc, **route_kw)
 
         # Analytical ESP estimates
         esp_sabre = estimate_esp(qc_sabre, arch, nm, active_qubits=list(lay_sabre.values()))
@@ -594,4 +634,175 @@ def run_preflight_advisor(
             f"{fid_str}, "
             f"ZNE verdict={best['help_vs_harm']['verdict']})."
         ),
+    }
+
+
+def compare_routers(
+    circuit: QuantumCircuit,
+    device: DeviceBackend,
+    strategy_a: str = "sabre",
+    strategy_b: str = "risk_fsabre",
+    *,
+    observable: Optional[Hamiltonian] = None,
+    risk_kappa: float = 2.0,
+    staleness_hours: float = 1.0,
+    drift_draws: int = 25,
+    drift_mode: str = "auto",
+    degraded_edge: Optional[Tuple[int, int]] = None,
+    degraded_error: Optional[float] = None,
+    seed: int = 42,
+    checkpoint: Optional[Callable[[], None]] = None,
+) -> Dict[str, Any]:
+    """Paired A/B comparison of two routing strategies on one device.
+
+    Both routed circuits are scored on the *same* randomly drifted calibrations, so the
+    per-draw difference ``B - A`` removes most of the draw-to-draw luck (a paired design).
+    The verdict uses a bootstrap 95% CI on the mean paired difference: ``B_BETTER`` /
+    ``A_BETTER`` only when that interval excludes zero, otherwise ``NO_CLEAR_DIFFERENCE``.
+
+    Fidelity sources match :func:`run_preflight_advisor`: exact density-matrix simulation for
+    non-dynamic circuits on <= 7 qubits (drift draws exact for <= 5 qubits in ``auto`` mode,
+    DM-calibrated ESP otherwise), analytical ESP for larger or dynamic circuits.
+    """
+    for s in (strategy_a, strategy_b):
+        if s not in ROUTING_STRATEGIES:
+            raise ValueError(f"Unknown routing strategy '{s}'. Expected one of {ROUTING_STRATEGIES}.")
+    if drift_mode not in ("auto", "analytical", "dm"):
+        raise ValueError(f"Unsupported drift_mode '{drift_mode}'. Expected 'auto', 'analytical', or 'dm'.")
+    if circuit.num_qubits > device.num_qubits:
+        raise ValueError(
+            f"Circuit needs {circuit.num_qubits} qubits but {device.name} has {device.num_qubits}."
+        )
+
+    fault_injected = False
+    if degraded_edge is not None and degraded_error is not None:
+        key = (min(int(degraded_edge[0]), int(degraded_edge[1])), max(int(degraded_edge[0]), int(degraded_edge[1])))
+        if key in device.topology:
+            device = _apply_degraded_override(device, degraded_edge, degraded_error)
+            fault_injected = True
+
+    eval_qc = Simulator._strip_terminal_measures(circuit).lowered()
+    sv_sim = Simulator()
+    is_dyn = sv_sim._is_dynamic(eval_qc)
+    psi_ideal = None if is_dyn else sv_sim.simulate(eval_qc)[0]
+
+    arch = device.to_target_architecture()
+    nm = device.to_noise_model()
+    n_phys = device.num_qubits
+    can_dm = (n_phys <= 7) and (not is_dyn) and (psi_ideal is not None)
+    use_dm_drift = can_dm and (drift_mode == "dm" or (drift_mode == "auto" and n_phys <= 5))
+    dm_sim = DensityMatrixSimulator(max_qubits=7)
+
+    arms = []
+    for strategy in (strategy_a, strategy_b):
+        if checkpoint is not None:
+            checkpoint()
+        routed, expanded, layout = _route(
+            arch, strategy, eval_qc, risk_kappa=risk_kappa, staleness_hours=staleness_hours,
+            noise_model=nm, observable=observable,
+        )
+        active = list(layout.values())
+        esp = float(estimate_esp(expanded, arch, nm, active_qubits=active))
+        dm_fid = (
+            _logical_state_fidelity(dm_sim.simulate_density_matrix(expanded, noise_model=nm), psi_ideal, layout, n_phys)
+            if can_dm
+            else None
+        )
+        arms.append({
+            "strategy": strategy,
+            "routed": routed,
+            "expanded": expanded,
+            "layout": layout,
+            "esp": esp,
+            "dm_fidelity": dm_fid,
+            "cal": (dm_fid / esp) if (dm_fid is not None and esp > 1e-9) else 1.0,
+        })
+
+    # Paired drift draws: one drifted calibration scores both routed circuits.
+    rng = np.random.default_rng(seed)
+    n_draws = max(5, int(drift_draws))
+    vals: List[List[float]] = [[], []]
+    for _ in range(n_draws):
+        if checkpoint is not None:
+            checkpoint()
+        drifted_nm, drawn_edges = device.sample_drifted_noise_model(rng, staleness_hours=staleness_hours)
+        drifted_arch = copy.copy(arch)
+        drifted_arch.edge_errors = drawn_edges
+        for i, arm in enumerate(arms):
+            if use_dm_drift:
+                rho = dm_sim.simulate_density_matrix(arm["expanded"], drifted_nm)
+                vals[i].append(_logical_state_fidelity(rho, psi_ideal, arm["layout"], n_phys))
+            else:
+                est = estimate_esp(arm["expanded"], drifted_arch, drifted_nm, active_qubits=list(arm["layout"].values()))
+                vals[i].append(min(1.0, max(0.0, arm["cal"] * est)))
+
+    boot_rng = np.random.default_rng(int(seed) + 20_011)
+    arr_a, arr_b = np.asarray(vals[0], dtype=float), np.asarray(vals[1], dtype=float)
+    diffs = arr_b - arr_a
+    tol = 1e-9
+
+    def _call(ci: List[float]) -> str:
+        if ci[0] > tol:
+            return "B_BETTER"
+        if ci[1] < -tol:
+            return "A_BETTER"
+        return "NO_CLEAR_DIFFERENCE"
+
+    # Typical draw: CI on the mean paired difference.
+    mean_diff_ci = _bootstrap_ci(diffs, lambda m: m.mean(axis=1), rng=boot_rng)
+    # Worst case: paired bootstrap of p5(B) - p5(A), resampling draw indices jointly so each
+    # resample keeps both routers on the same drifted calibrations.
+    p5_diff = float(np.percentile(arr_b, 5) - np.percentile(arr_a, 5))
+    if float(np.ptp(diffs)) <= 1e-12 and float(np.ptp(arr_a)) <= 1e-12:
+        p5_diff_ci = [p5_diff, p5_diff]
+    else:
+        idx = boot_rng.integers(0, n_draws, size=(400, n_draws))
+        boot = np.percentile(arr_b[idx], 5, axis=1) - np.percentile(arr_a[idx], 5, axis=1)
+        p5_diff_ci = [float(v) for v in np.percentile(boot, [2.5, 97.5])]
+    # Pre-Flight's GO / CAUTION / BLOCK verdict is about the worst case, so that decides the headline.
+    verdict = _call(p5_diff_ci)
+    verdict_typical = _call(mean_diff_ci)
+
+    def summarise(arm: Dict[str, Any], arr: np.ndarray) -> Dict[str, Any]:
+        routed: QuantumCircuit = arm["routed"]
+        expanded: QuantumCircuit = arm["expanded"]
+        return {
+            "strategy": arm["strategy"],
+            "operations": [dict(op) for op in routed.operations],
+            "num_qubits": n_phys,
+            "final_layout": {int(k): int(v) for k, v in arm["layout"].items()},
+            "swaps": sum(1 for op in routed.operations if op["name"] == "swap"),
+            "cx": sum(1 for op in expanded.operations if op["name"] == "cx"),
+            "two_qubit_gates": sum(1 for op in expanded.operations if len(op.get("qubits") or []) == 2),
+            "depth": _circuit_depth(expanded),
+            "esp": arm["esp"],
+            "dm_fidelity": float(arm["dm_fidelity"]) if arm["dm_fidelity"] is not None else None,
+            "drift_p5": float(np.percentile(arr, 5)),
+            "drift_p5_ci": _bootstrap_percentile_ci(arr, q=5.0, rng=boot_rng),
+            "drift_mean": float(arr.mean()),
+            "drift_min": float(arr.min()),
+            "drift_samples": [float(v) for v in arr],
+        }
+
+    return {
+        "device": device.name,
+        "num_qubits": n_phys,
+        "fault_injected": fault_injected,
+        "dm_verified": bool(can_dm),
+        "drift_method": "dm" if use_dm_drift else ("esp_calibrated" if can_dm else "esp_analytical"),
+        "drift_draws": n_draws,
+        "a": summarise(arms[0], arr_a),
+        "b": summarise(arms[1], arr_b),
+        "paired": {
+            "diffs": [float(d) for d in diffs],
+            "mean_diff": float(diffs.mean()),
+            "mean_diff_ci": mean_diff_ci,
+            "p5_diff": p5_diff,
+            "p5_diff_ci": p5_diff_ci,
+            "b_wins": int(np.sum(diffs > tol)),
+            "a_wins": int(np.sum(diffs < -tol)),
+            "ties": int(np.sum(np.abs(diffs) <= tol)),
+            "verdict_typical": verdict_typical,
+        },
+        "verdict": verdict,
     }

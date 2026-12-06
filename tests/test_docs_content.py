@@ -200,3 +200,35 @@ def test_bit_order_example_in_reading_results():
     code, _ = next(_qasm_blocks(body))
     data = client.post("/run", json={"source_type": "qasm", "qasm": code, "shots": 0, "include_plots": False}).json()
     assert data["logical_probabilities"] == pytest.approx([0.0, 1.0, 0.0, 0.0])
+
+
+def test_preflight_router_compare_example_is_reproduced():
+    """The QAOA A/B example in the Pre-Flight guide, sent exactly as the Workbench sends it."""
+    from collections import Counter
+
+    text = (DOCS / "040_PreFlight_Checks.md").read_text(encoding="utf-8")
+    code = re.search(r"```qasm device=fake_5q_drifting engine=density_matrix\n(.*?)```", text, flags=re.S).group(1)
+    payload = {
+        "source_type": "qasm",
+        "qasm": code,
+        "device": "fake_5q_drifting",
+        "router_a": "sabre",
+        "router_b": "risk_fsabre",
+        "risk_kappa": 2.0,
+        "staleness_hours": 1.0,
+        "drift_draws": 200,
+        "expectation_pauli": {"ZZII": -0.5, "IZZI": -0.5, "IIZZ": -0.5, "ZIIZ": -0.5},
+        "degraded_edge": None,
+        "degraded_error": None,
+        "shots": 1500,
+        "provider_id": "braket_iqm_garnet",
+        "seed": 42,
+    }
+    data = client.post("/compare-routing", json=payload).json()
+    p = data["paired"]
+    assert data["verdict"] == "B_BETTER"
+    assert '"Worst case: Risk-FSABRE is better by 13.7 points"' in text and round(p["p5_diff"] * 100, 1) == 13.7
+    assert "SABRE wins **181 of the 200**" in text and p["a_wins"] == 181 and data["drift_draws"] == 200
+    edges = {k: Counter(tuple(sorted(op["qubits"])) for op in data[k]["operations"] if len(op["qubits"]) == 2) for k in ("a", "b")}
+    assert "two CX gates through link P0–P1" in text and edges["a"][(0, 1)] == 2 and edges["b"][(0, 1)] == 0
+    assert "one extra SWAP" in text and data["b"]["swaps"] == data["a"]["swaps"] + 1

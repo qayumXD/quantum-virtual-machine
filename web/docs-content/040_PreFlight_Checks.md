@@ -2,7 +2,7 @@
 title: Pre-Flight checks
 group: Use the Workbench
 order: 30
-summary: How Pre-Flight tests a circuit on simulated chips, what GO, CAUTION and BLOCK mean, and how to read the cost table.
+summary: How Pre-Flight tests a circuit on simulated chips, what GO, CAUTION and BLOCK mean, how to compare two routers, and how to read the cost table.
 ---
 # Pre-Flight checks
 
@@ -85,12 +85,52 @@ Line colours show each link's two-qubit error rate: green up to 1.5%, amber from
 
 The **Catalog verified** date above the table says when the price list was last checked.
 
+## Compare two routers
+
+The table above summarises every chip. **Router A/B Compare** zooms in on one chip and answers a sharper question: *how much does the choice of router matter here?*
+
+1. Put a circuit in the editor, for example the QAOA preset below.
+2. In Pre-Flight mode, pick a **Chip**, a **Router A** and a **Router B** (SABRE and Risk-FSABRE by default), and how many **Drift draws** to use (200 by default).
+3. Press **Compare**.
+
+```qasm device=fake_5q_drifting engine=density_matrix
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[4] q;
+bit[4] c;
+
+// 4-Qubit Ring MaxCut QAOA (p=1, γ=pi/4, β=pi/4)
+h q[0]; h q[1]; h q[2]; h q[3];
+
+cx q[0], q[1]; rz(pi/4) q[1]; cx q[0], q[1];
+cx q[1], q[2]; rz(pi/4) q[2]; cx q[1], q[2];
+cx q[2], q[3]; rz(pi/4) q[3]; cx q[2], q[3];
+cx q[3], q[0]; rz(pi/4) q[0]; cx q[3], q[0];
+
+rx(pi/4) q[0]; rx(pi/4) q[1]; rx(pi/4) q[2]; rx(pi/4) q[3];
+```
+
+Both routed circuits are scored on the **same** randomly drifted calibrations, one draw at a time. Comparing them draw by draw (a *paired comparison*) cancels most of the luck of the draw, so even small differences show up clearly.
+
+The result has three parts:
+
+- **The verdict.** The first line compares the **worst case** (p5 fidelity), because that is what Pre-Flight's GO / CAUTION / BLOCK verdict is about. It only names a winner when the 95% confidence range of the difference stays on one side of zero; otherwise it says **no clear difference**. The second line reports the **typical draw**: how many draws each router won and the average gap.
+- **The dot chart.** One dot per drift draw, placed by how much higher router B's fidelity was than router A's on that draw. Dots right of the zero line favour B.
+- **Two columns**, one per router: SWAPs inserted, CX gates, depth, ESP, exact fidelity where it can be computed, worst-case and typical fidelity, price per run, and the routed circuit with its SWAPs in amber.
+
+For the QAOA circuit on `fake_5q_drifting` with 200 draws, the verdict reads **"Worst case: Risk-FSABRE is better by 13.7 points"**, yet SABRE wins **181 of the 200** individual draws. Both are true. SABRE sends two CX gates through link P0–P1, which on this chip has roughly a 1-in-10 chance of a defect spike to about 14% error. On most draws that link is fine and SABRE's shorter circuit is very slightly better; on the bad draws it fails hard. Risk-FSABRE spends one extra SWAP to avoid P0–P1 entirely: a small, steady cost that buys protection against the bad days. That trade-off is exactly what "drift-aware" means.
+
+> [!NOTE]
+> On most superconducting vendors the price per run is the same for both routers, because they bill per task and per shot, not per gate. Routing changes the quality of what you get for your money, not the bill. The panel says so when the prices match.
+
+Use more draws when the verdict says *no clear difference* and the gap looks large: the worst case rests on only about 1 in 20 draws, so 50 draws gives a rough answer and 400 a precise one.
+
 ## Limits on the shared server
 
 To keep the hosted demo usable for everyone:
 
 - **Deep 7Q DM Drift** runs at most 30 exact drift draws.
-- One Pre-Flight check runs at a time per server. If someone else's is running you will see *Another Pre-Flight check is still running*; retry after a few seconds.
-- A check that runs longer than the server's time budget (3 minutes by default) is stopped with a message suggesting you turn off Deep 7Q DM Drift.
+- One Pre-Flight check or router comparison runs at a time per server. If someone else's is running you will see *Another Pre-Flight check is still running*; retry after a few seconds.
+- A check that runs longer than the server's time budget (3 minutes by default) is stopped with a message suggesting you turn off Deep 7Q DM Drift or use fewer draws.
 
 None of these limits apply to the numbers themselves: a check either finishes with full results or stops and says why.

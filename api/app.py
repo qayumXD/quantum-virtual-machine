@@ -33,9 +33,11 @@ from qvm.mps_simulator import MPSSimulator
 from qvm.noise import DeviceBackend, NoiseChannel, NoiseModel
 from qvm.observable import Hamiltonian
 from qvm.parser import OpenQASM2Parser, QASMParser
+from qvm.ir import QuantumCircuit
 from qvm.preflight import (
     _apply_degraded_override,
     _map_observable_to_physical,
+    compare_routers,
     estimate_esp,
     evaluate_zne_help_vs_harm,
     run_preflight_advisor,
@@ -191,6 +193,40 @@ class PreFlightRequest(BaseModel):
         return self
 
 
+RoutingStrategy = Literal["sabre", "fsabre", "risk_fsabre", "zne_aware", "greedy"]
+
+
+class CompareRoutingRequest(BaseModel):
+    source_type: Literal["json", "qasm"] = "qasm"
+    circuit: Optional[List[dict]] = None
+    qasm: Optional[str] = Field(None, max_length=100_000)
+    nqubits: Optional[int] = Field(None, ge=1, le=24)
+    device: str = Field("fake_5q_drifting", max_length=64, description="Simulated chip id from /api/devices")
+    router_a: RoutingStrategy = "sabre"
+    router_b: RoutingStrategy = "risk_fsabre"
+    risk_kappa: float = Field(2.0, ge=0.0, le=10.0)
+    staleness_hours: float = Field(1.0, ge=0.0, le=168.0)
+    # One chip and two routers is ~8x lighter than a full Pre-Flight sweep, so more paired draws
+    # are affordable; a 5th-percentile comparison needs them (about draws/20 points in the tail).
+    drift_draws: int = Field(200, ge=10, le=400)
+    drift_mode: Literal["auto", "analytical", "dm"] = "auto"
+    expectation_pauli: Optional[Dict[str, float]] = None
+    degraded_edge: Optional[List[int]] = None
+    degraded_error: Optional[float] = Field(None, ge=0.0, le=1.0)
+    shots: int = Field(1000, ge=1, le=100_000, description="Shots per run for the price estimate")
+    provider_id: str = Field("braket_iqm_garnet", max_length=64)
+    seed: int = 42
+
+    @model_validator(mode="after")
+    def _cap_exact_dm_drift(self) -> "CompareRoutingRequest":
+        if self.drift_mode == "dm" and self.drift_draws > MAX_DM_DRIFT_DRAWS:
+            raise ValueError(
+                f"drift_mode='dm' allows at most {MAX_DM_DRIFT_DRAWS} drift_draws "
+                f"(got {self.drift_draws}); use drift_mode='auto' for more draws."
+            )
+        return self
+
+
 class CircuitSaveRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     description: Optional[str] = Field(None, max_length=500)
@@ -255,6 +291,7 @@ def root():
             "/health": "GET - check API health & version",
             "/run": "POST - run simulation, transpilation, ZNE/REM & QPU cost estimation",
             "/preflight": "POST - multi-topology Pre-Flight Viability, Drift & QPU Cost Gatekeeper",
+            "/compare-routing": "POST - paired A/B comparison of two routing strategies on one chip",
             "/api/devices": "GET - hardware device coupling graphs & calibration profiles",
             "/api/pricing": "GET - versioned cloud QPU pricing catalog",
             "/api/docs": "GET - bundled QVM documentation & tutorial index",
@@ -525,9 +562,12 @@ async def _watch_disconnect(request: Request, cancel: threading.Event, poll_s: f
         pass
 
 
-@app.post("/preflight")
-async def preflight(req: PreFlightRequest, request: Request):
-    # One heavy sweep per slot; a second concurrent request gets 429 instead of queueing CPU work.
+async def _run_guarded(request: Request, work: Callable[..., Dict[str, Any]], req: BaseModel) -> Dict[str, Any]:
+    """Run a heavy Pre-Flight-class job under the shared compute limits (OWASP API4).
+
+    One job per slot (429 otherwise), a wall-clock budget (503) and cooperative cancellation
+    when the client disconnects (499), with the CPU work kept off the event loop.
+    """
     if not _PREFLIGHT_SLOTS.acquire(blocking=False):
         raise HTTPException(
             status_code=429,
@@ -538,11 +578,88 @@ async def preflight(req: PreFlightRequest, request: Request):
     watcher = asyncio.create_task(_watch_disconnect(request, cancel))
     try:
         checkpoint = _make_preflight_checkpoint(_preflight_budget_s(), cancel)
-        return await run_in_threadpool(_run_preflight, req, checkpoint)
+        return await run_in_threadpool(work, req, checkpoint)
     finally:
         cancel.set()
         watcher.cancel()
         _PREFLIGHT_SLOTS.release()
+
+
+@app.post("/preflight")
+async def preflight(req: PreFlightRequest, request: Request):
+    return await _run_guarded(request, _run_preflight, req)
+
+
+@app.post("/compare-routing")
+async def compare_routing(req: CompareRoutingRequest, request: Request):
+    """Paired A/B comparison of two routing strategies on one device (Pre-Flight compute limits)."""
+    return await _run_guarded(request, _run_compare_routing, req)
+
+
+def _routed_cost(routed_ops: List[dict], n_phys: int, logical_qc: QuantumCircuit, req: "CompareRoutingRequest", obs) -> Dict[str, Any]:
+    """Per-run price of one routed circuit on the selected vendor (SWAPs billed as 3 CX)."""
+    routed = QuantumCircuit(n_phys)
+    routed.operations = [dict(op) for op in routed_ops]
+    est = estimate_circuit_cost(
+        Transpiler._expand_swaps_to_cx(routed),
+        shots=req.shots,
+        provider_id=req.provider_id,
+        observable=obs,
+        logical_circuit=logical_qc,
+    )
+    keep = ("provider_id", "provider", "device", "connectivity_class", "is_deterministic",
+            "cost_usd", "cost_usd_low", "cost_usd_high", "formula_summary", "verified_date")
+    return {k: est.get(k) for k in keep}
+
+
+def _run_compare_routing(req: "CompareRoutingRequest", checkpoint: Callable[[], None]) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    try:
+        qc = _parse_request(req)
+    except Exception as e:
+        _raise_parse_http_error(e)
+
+    registry = _device_registry(qc.num_qubits)
+    if req.device not in registry or req.device == "ideal":
+        raise HTTPException(status_code=400, detail=f"Unknown device '{req.device}'. Pick one of the simulated chips.")
+    device = registry[req.device]()
+    if qc.num_qubits > device.num_qubits:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The circuit needs {qc.num_qubits} qubits but {device.name} has {device.num_qubits}.",
+        )
+    try:
+        obs = Hamiltonian.from_dict(req.expectation_pauli) if req.expectation_pauli else None
+        deg_edge = (
+            (int(req.degraded_edge[0]), int(req.degraded_edge[1]))
+            if req.degraded_edge and len(req.degraded_edge) == 2
+            else None
+        )
+        report = compare_routers(
+            qc,
+            device,
+            req.router_a,
+            req.router_b,
+            observable=obs,
+            risk_kappa=req.risk_kappa,
+            staleness_hours=req.staleness_hours,
+            drift_draws=req.drift_draws,
+            drift_mode=req.drift_mode,
+            degraded_edge=deg_edge,
+            degraded_error=req.degraded_error,
+            seed=req.seed,
+            checkpoint=checkpoint,
+        )
+        logical_qc = Simulator._strip_terminal_measures(qc).lowered()
+        for arm in ("a", "b"):
+            report[arm]["cost"] = _routed_cost(report[arm]["operations"], report["num_qubits"], logical_qc, req, obs)
+        report["logical_nqubits"] = qc.num_qubits
+        report["execution_time_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return report
+    except HTTPException:
+        raise  # budget / cancellation aborts keep their own status codes
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Router comparison error: {e}")
 
 
 def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dict[str, Any]:

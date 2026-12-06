@@ -467,6 +467,63 @@
             </div>
           </div>
 
+          <!-- Router A/B Compare: two routers on one chip, scored on the same drifted calibrations -->
+          <div class="panel" id="panel-ab-compare">
+            <div class="panel-bar">
+              <h2 class="panel-heading">Router A/B Compare</h2>
+              <span class="mono-muted" id="ab-elapsed-tag"></span>
+            </div>
+            <div class="panel-content">
+              <p class="helper-hint">Route the circuit in the editor two ways on one chip, then score both on the <strong>same</strong> random calibration drifts, so the comparison is fair draw by draw.</p>
+              <div class="ab-controls">
+                <div class="field">
+                  <label for="ab-device">Chip</label>
+                  <select id="ab-device" class="input-select"></select>
+                </div>
+                <div class="field">
+                  <label for="ab-router-a">Router A</label>
+                  <select id="ab-router-a" class="input-select">
+                    <option value="sabre" selected>SABRE</option>
+                    <option value="risk_fsabre">Risk-FSABRE</option>
+                    <option value="fsabre">F-SABRE</option>
+                    <option value="zne_aware">ZNE-Aware</option>
+                    <option value="greedy">Greedy</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ab-router-b">Router B</label>
+                  <select id="ab-router-b" class="input-select">
+                    <option value="sabre">SABRE</option>
+                    <option value="risk_fsabre" selected>Risk-FSABRE</option>
+                    <option value="fsabre">F-SABRE</option>
+                    <option value="zne_aware">ZNE-Aware</option>
+                    <option value="greedy">Greedy</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ab-draws">Drift draws</label>
+                  <select id="ab-draws" class="input-select">
+                    <option value="50">50 (quick)</option>
+                    <option value="100">100</option>
+                    <option value="200" selected>200</option>
+                    <option value="400">400 (precise)</option>
+                  </select>
+                </div>
+                <div class="ab-actions">
+                  <button type="button" id="btn-ab-run" class="btn btn-primary">Compare</button>
+                  <button type="button" id="btn-ab-cancel" class="btn btn-secondary is-hidden">Cancel</button>
+                </div>
+              </div>
+              <div id="ab-progress" class="pf-progress-row is-hidden" role="status" aria-live="polite">
+                <span class="pf-spinner" aria-hidden="true"></span>
+                <span class="mono"><span id="ab-progress-text">Comparing routers…</span><span id="ab-progress-timer" aria-hidden="true"></span></span>
+              </div>
+              <div id="ab-result">
+                <div class="empty-state">Pick a chip and two routers, then press <strong>Compare</strong>.</div>
+              </div>
+            </div>
+          </div>
+
           <!-- QPU Cost Gatekeeper Multi-Vendor Table -->
           <div class="panel">
             <div class="panel-bar">

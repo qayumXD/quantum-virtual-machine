@@ -5,6 +5,7 @@ import { PRESETS, detectSourcePayload, estimateQubitAndGateCounts } from "./pres
 import { computeCircuitMetrics, renderCircuitSvg } from "./circuit-svg.js";
 import { renderTopologySvg } from "./topology-svg.js";
 import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
+import { describeComparison, renderCompareResult } from "./compare-panel.js";
 import {
   classifyTopologies,
   formatUsd,
@@ -40,6 +41,8 @@ const state = {
   logs: [],
   runAbort: null,
   preflightAbort: null,
+  compareAbort: null,
+  lastCompare: null,
   backendOnline: false,
   backendVersion: null,
   connectInFlight: false,
@@ -510,6 +513,97 @@ function renderStudioResults() {
   renderActiveTopologyGraph();
 }
 
+// ---- Router A/B compare -------------------------------------------------------------
+
+function populateCompareDevices(preferred = null) {
+  const sel = $("ab-device");
+  if (!sel || !state.devices.length) return;
+  const current = sel.value;
+  sel.innerHTML = state.devices
+    .filter((d) => d.id !== "ideal")
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)} (${Number(d.num_qubits)}Q)</option>`)
+    .join("");
+  const ids = new Set([...sel.options].map((o) => o.value));
+  const pick = [preferred, current, $("cfg-device").value, "fake_5q_drifting"].find((x) => x && ids.has(x));
+  if (pick) sel.value = pick;
+}
+
+async function handleCompare() {
+  if (state.compareAbort) state.compareAbort.abort();
+  const controller = new AbortController();
+  state.compareAbort = controller;
+
+  let payload;
+  try {
+    const source = detectSourcePayload($("circuit-editor").value);
+    const device = $("ab-device").value;
+    // A clicked fault belongs to the chip on the coupling map; apply it only when comparing on that chip.
+    const faultChip = $("cfg-device").value || "fake_5q_drifting";
+    const degEdge = device === faultChip ? parseOptionalDegradedEdge() : null;
+    payload = {
+      source_type: source.source_type,
+      qasm: source.qasm,
+      circuit: source.circuit,
+      nqubits: source.nqubits,
+      device,
+      router_a: $("ab-router-a").value,
+      router_b: $("ab-router-b").value,
+      risk_kappa: Number($("cfg-kappa").value),
+      staleness_hours: Number($("cfg-staleness").value),
+      drift_draws: Number($("ab-draws").value),
+      expectation_pauli: parseOptionalPauli(),
+      degraded_edge: degEdge,
+      degraded_error: degEdge ? Number($("cfg-degraded-err").value) / 100.0 : null,
+      shots: Math.max(1, Number($("cfg-shots").value) || 1000),
+      provider_id: $("cfg-provider").value,
+      seed: $("cfg-seed").value.trim() ? Number($("cfg-seed").value) : 42,
+    };
+  } catch (err) {
+    state.compareAbort = null;
+    showParseError(err);
+    addLog(`Router compare input error: ${err.message}`, "error");
+    return;
+  }
+
+  const tStart = performance.now();
+  $("btn-ab-run").disabled = true;
+  $("btn-ab-cancel").classList.remove("is-hidden");
+  $("ab-progress").classList.remove("is-hidden");
+  $("ab-progress-text").textContent = `Routing with ${payload.router_a} and ${payload.router_b}, then scoring ${payload.drift_draws} drift draws…`;
+  $("ab-progress-timer").textContent = " 0.0s";
+  const timerId = window.setInterval(() => {
+    $("ab-progress-timer").textContent = ` ${((performance.now() - tStart) / 1000).toFixed(1)}s`;
+  }, 200);
+
+  addLog(`Comparing ${payload.router_a} vs ${payload.router_b} on ${payload.device} (${payload.drift_draws} paired drift draws)...`);
+  try {
+    const report = await api.compareRouting(payload, { signal: controller.signal });
+    state.lastCompare = report;
+    renderCompareResult($("ab-result"), report);
+    $("ab-elapsed-tag").textContent = `${report.execution_time_ms} ms · ${report.drift_draws} draws`;
+    const { worst, typical } = describeComparison(report);
+    addLog(`Router compare finished in ${report.execution_time_ms} ms. ${worst} ${typical}`, "success");
+    announce(`Router comparison complete. ${worst}`);
+  } catch (err) {
+    if (err.aborted) {
+      addLog("Router compare cancelled (the server stops its work too).", "info");
+      announce("Router comparison cancelled.");
+    } else {
+      const msg = err.status === 429 || err.status === 503 ? `Not completed: ${err.message}` : err.message;
+      $("ab-result").innerHTML = `<div class="alert alert-error" role="alert">${escapeHtml(msg)}</div>`;
+      addLog(`Router compare failed: ${err.message}`, "error");
+      announce(`Router comparison failed: ${err.message}`);
+      if (err.line) showParseError(err);
+    }
+  } finally {
+    window.clearInterval(timerId);
+    if (state.compareAbort === controller) state.compareAbort = null;
+    $("btn-ab-run").disabled = false;
+    $("btn-ab-cancel").classList.add("is-hidden");
+    $("ab-progress").classList.add("is-hidden");
+  }
+}
+
 function renderPreflightResults() {
   const report = state.lastPreflight;
   if (!report) return;
@@ -574,6 +668,8 @@ function renderPreflightResults() {
     selectedPid
   );
   renderActiveTopologyGraph();
+  // Natural next question after a verdict: how much did routing matter on the winning chip?
+  populateCompareDevices(state.devices.find((d) => d.name === report.recommended_topology)?.id);
 }
 
 async function handleRun({ isAutoInit = false } = {}) {
@@ -1171,6 +1267,10 @@ async function init() {
   $("btn-preflight-cancel")?.addEventListener("click", () => {
     if (state.preflightAbort) state.preflightAbort.abort();
   });
+  $("btn-ab-run")?.addEventListener("click", () => handleCompare());
+  $("btn-ab-cancel")?.addEventListener("click", () => {
+    if (state.compareAbort) state.compareAbort.abort();
+  });
   $("btn-apply-recommended").addEventListener("click", () => {
     if (!state.lastPreflight) return;
     const rec = state.lastPreflight.recommended_topology;
@@ -1308,6 +1408,7 @@ async function init() {
       const devRes = await api.devices();
       state.devices = devRes.devices || [];
       renderActiveTopologyGraph();
+      populateCompareDevices();
     } catch (err) {
       addLog(`Could not load device catalog: ${err.message}`, "error");
     }

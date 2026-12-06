@@ -151,3 +151,85 @@ def test_preflight_checkpoint_can_abort_the_sweep_early():
     else:  # pragma: no cover
         raise AssertionError("checkpoint raise did not propagate")
     assert calls["n"] == 4
+
+
+def _ghz(n):
+    qc = QuantumCircuit(n)
+    qc.add_operation("h", [0])
+    for i in range(n - 1):
+        qc.add_operation("cx", [i, i + 1])
+    return qc
+
+
+def test_compare_routers_same_strategy_is_an_exact_tie():
+    from qvm.preflight import compare_routers
+
+    r = compare_routers(_ghz(3), DeviceBackend.fake_5q_drifting(), "risk_fsabre", "risk_fsabre", drift_draws=20)
+    p = r["paired"]
+    assert r["verdict"] == "NO_CLEAR_DIFFERENCE" and p["verdict_typical"] == "NO_CLEAR_DIFFERENCE"
+    assert p["mean_diff"] == 0.0 and p["p5_diff"] == 0.0 and p["ties"] == 20
+    assert r["a"]["drift_samples"] == r["b"]["drift_samples"]
+
+
+def test_compare_routers_paired_statistics_are_consistent():
+    from qvm.preflight import compare_routers
+
+    r = compare_routers(_ghz(5), DeviceBackend.fake_7q_heterogeneous(), "sabre", "risk_fsabre", drift_draws=60)
+    p, a, b = r["paired"], r["a"], r["b"]
+    diffs = np.asarray(p["diffs"])
+    assert len(diffs) == r["drift_draws"] == 60
+    assert np.allclose(diffs, np.asarray(b["drift_samples"]) - np.asarray(a["drift_samples"]))
+    assert p["b_wins"] + p["a_wins"] + p["ties"] == 60
+    assert np.isclose(p["mean_diff"], diffs.mean())
+    assert np.isclose(p["p5_diff"], b["drift_p5"] - a["drift_p5"])
+    assert p["mean_diff_ci"][0] <= p["mean_diff"] <= p["mean_diff_ci"][1]
+    assert p["p5_diff_ci"][0] <= p["p5_diff"] <= p["p5_diff_ci"][1]
+    # Drift-aware routing avoids the poor P1-P4 link on the T-shaped chip: fewer SWAPs, clear win.
+    assert b["swaps"] < a["swaps"] and r["verdict"] == "B_BETTER"
+    assert r["drift_method"] == "esp_calibrated" and a["dm_fidelity"] is not None
+
+
+def test_compare_routers_dynamic_circuit_uses_fast_estimate_only():
+    from qvm.preflight import compare_routers
+
+    qc = QuantumCircuit(2)
+    qc.add_classical_register("c", 2)
+    qc.add_operation("h", [0])
+    qc.add_operation("measure", [0], target_bit=("c", 0))
+    qc.add_operation("x", [1], condition={"register": "c", "index": 0, "value": 1})
+    r = compare_routers(qc, DeviceBackend.fake_5q_drifting(), drift_draws=10)
+    assert r["dm_verified"] is False and r["drift_method"] == "esp_analytical"
+    assert r["a"]["dm_fidelity"] is None and r["b"]["dm_fidelity"] is None
+
+
+def test_compare_routers_validates_inputs_and_injects_faults():
+    import pytest
+    from qvm.preflight import compare_routers
+
+    with pytest.raises(ValueError):
+        compare_routers(_ghz(2), DeviceBackend.fake_5q_drifting(), "sabre", "bogus")
+    with pytest.raises(ValueError):
+        compare_routers(_ghz(5), DeviceBackend.fake_4q_ring())
+    r = compare_routers(_ghz(3), DeviceBackend.fake_5q_drifting(), drift_draws=10, degraded_edge=(2, 3), degraded_error=0.2)
+    assert r["fault_injected"] is True
+    r = compare_routers(_ghz(3), DeviceBackend.fake_5q_device(), drift_draws=10, degraded_edge=(0, 4), degraded_error=0.2)
+    assert r["fault_injected"] is False  # (0, 4) is not a link on the linear chip
+
+
+def test_compare_routers_checkpoint_stops_early():
+    import pytest
+    from qvm.preflight import compare_routers
+
+    calls = {"n": 0}
+
+    class Stop(Exception):
+        pass
+
+    def checkpoint():
+        calls["n"] += 1
+        if calls["n"] > 4:
+            raise Stop()
+
+    with pytest.raises(Stop):
+        compare_routers(_ghz(3), DeviceBackend.fake_5q_drifting(), drift_draws=200, checkpoint=checkpoint)
+    assert calls["n"] == 5

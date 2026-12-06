@@ -606,3 +606,37 @@ def test_preflight_checkpoint_aborts_when_client_disconnects():
     with pytest.raises(HTTPException) as info:
         checkpoint()
     assert info.value.status_code == 499
+
+
+def test_compare_routing_endpoint_returns_both_arms_and_prices():
+    resp = client.post("/compare-routing", json={"qasm": BELL_QASM3, "device": "fake_5q_drifting", "drift_draws": 20})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["verdict"] in ("A_BETTER", "B_BETTER", "NO_CLEAR_DIFFERENCE")
+    for arm in ("a", "b"):
+        assert data[arm]["operations"] and data[arm]["num_qubits"] == 5
+        assert data[arm]["cost"]["provider_id"] == "braket_iqm_garnet"
+    # IQM Garnet bills per task and per shot, so routing cannot change the price.
+    assert data["a"]["cost"]["cost_usd"] == data["b"]["cost"]["cost_usd"]
+
+
+def test_compare_routing_rejects_bad_input():
+    assert client.post("/compare-routing", json={"qasm": BELL_QASM3, "router_a": "bogus"}).status_code == 422
+    assert client.post("/compare-routing", json={"qasm": BELL_QASM3, "drift_mode": "dm", "drift_draws": 31}).status_code == 422
+    assert client.post("/compare-routing", json={"qasm": BELL_QASM3, "drift_draws": 401}).status_code == 422
+    unknown = client.post("/compare-routing", json={"qasm": BELL_QASM3, "device": "no_such_chip"})
+    assert unknown.status_code == 400 and "Unknown device" in unknown.json()["detail"]
+    ghz5 = "OPENQASM 3.0;\nqubit[5] q;\nh q[0];\ncx q[0], q[1];\ncx q[1], q[2];\ncx q[2], q[3];\ncx q[3], q[4];\n"
+    too_big = client.post("/compare-routing", json={"qasm": ghz5, "device": "fake_4q_ring"})
+    assert too_big.status_code == 400 and "needs 5 qubits" in too_big.json()["detail"]
+
+
+def test_compare_routing_shares_the_preflight_slot():
+    import api.app as app_module
+
+    assert app_module._PREFLIGHT_SLOTS.acquire(blocking=False)
+    try:
+        resp = client.post("/compare-routing", json={"qasm": BELL_QASM3, "drift_draws": 10})
+    finally:
+        app_module._PREFLIGHT_SLOTS.release()
+    assert resp.status_code == 429
