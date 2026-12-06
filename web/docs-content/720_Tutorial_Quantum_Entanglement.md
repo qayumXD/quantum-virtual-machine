@@ -2,189 +2,127 @@
 title: 2 · Entanglement and Bell states
 group: Tutorials
 order: 20
-status: legacy
-tags: [tutorial, entanglement, bell-state, cnot, hadamard, multi-qubit]
+summary: Build a Bell state, measure perfect correlations with the ZZ observable, and see what noise does to them.
 ---
+# Tutorial 2: Entanglement and Bell states
 
-# Tutorial 2: Quantum Entanglement & Bell States
+Two qubits are *entangled* when you cannot describe them one at a time: measuring one tells you something about the other. In this tutorial you will build the simplest entangled state, measure how strongly the two qubits agree, and compare it with qubits that are random but *not* entangled.
 
-Quantum entanglement is one of the definitive phenomena distinguishing quantum from classical computation. In an entangled state, the quantum states of two or more particles cannot be described independently of the state of the others, regardless of spatial separation.
+**You will learn to:**
 
-In this tutorial, you will generate and measure a canonical **Bell State** ($|\Phi^+\rangle$) using the Quantum Virtual Machine (QVM).
+1. build a Bell state with `h` and `cx`;
+2. use the `ZZ` observable to measure correlation between two qubits;
+3. tell entanglement apart from independent randomness;
+4. see how hardware noise weakens entanglement.
 
----
+## The Bell state
 
-## 🎯 Learning Objectives
+Start with both qubits in $|0\rangle$. A Hadamard on `q[0]` makes it an equal mix; a controlled-NOT (`cx`) then flips `q[1]` exactly when `q[0]` is 1. Step by step (first `h`, then `cx`):
 
-1. Understand mathematical state evolution through multi-qubit tensor products.
-2. Build an entanglement circuit using the Hadamard ($H$) and Controlled-NOT ($CX$) gates.
-3. Verify perfect correlations analytically and through shot-based measurement sampling.
-4. Execute the circuit via QVM Python IR, OpenQASM, the CLI, and the REST API.
-5. Cross-validate the circuit against Qiskit and Cirq backends.
+$$|00\rangle \to \frac{|00\rangle + |01\rangle}{\sqrt{2}} \to \frac{|00\rangle + |11\rangle}{\sqrt{2}} = |\Phi^+\rangle.$$
 
----
+(Labels list the highest qubit first, so $|01\rangle$ means `q[1]`=0 and `q[0]`=1.)
 
-## 🔬 Theory & Step-by-Step State Evolution
-
-The Bell state $|\Phi^+\rangle$ is defined as:
-
-$$|\Phi^+\rangle = \frac{|00\rangle + |11\rangle}{\sqrt{2}}$$
-
-Let us trace the quantum state vector as it moves through the circuit:
-
-```mermaid
-graph LR
-    q0["q[0]: |0>"] --> H["H"] --> CNOT_C["●"] --> M0["Measure -> c[0]"]
-    q1["q[1]: |0>"] --> W["────"] --> CNOT_T["X"] --> M1["Measure -> c[1]"]
-    CNOT_C --- CNOT_T
-```
-
-### Step 0: Initialization
-Both qubits begin in the ground state $|0\rangle$:
-
-$$|\psi_0\rangle = |0\rangle \otimes |0\rangle = |00\rangle = \begin{pmatrix} 1 \\ 0 \\ 0 \\ 0 \end{pmatrix}$$
-
-### Step 1: Hadamard on Qubit 0
-Applying $H$ to qubit 0 creates an equal superposition on wire 0 while leaving wire 1 unchanged ($H \otimes I$):
-
-$$|\psi_1\rangle = (H \otimes I)|00\rangle = \frac{|0\rangle + |1\rangle}{\sqrt{2}} \otimes |0\rangle = \frac{|00\rangle + |10\rangle}{\sqrt{2}} = \frac{1}{\sqrt{2}}\begin{pmatrix} 1 \\ 0 \\ 1 \\ 0 \end{pmatrix}$$
-
-### Step 2: Controlled-NOT ($CX$) from Qubit 0 to Qubit 1
-The $CX$ gate flips the target qubit (qubit 1) if and only if the control qubit (qubit 0) is $|1\rangle$:
-
-$$CX = \begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}$$
-
-Applying $CX_{0 \to 1}$ gives:
-
-$$|\psi_2\rangle = CX|\psi_1\rangle = \frac{1}{\sqrt{2}}\left(CX|00\rangle + CX|10\rangle\right) = \frac{|00\rangle + |11\rangle}{\sqrt{2}} = \frac{1}{\sqrt{2}}\begin{pmatrix} 1 \\ 0 \\ 0 \\ 1 \end{pmatrix}$$
-
-### Measurement Probabilities
-Evaluating probability $P(x) = |\langle x | \psi_2 \rangle|^2$:
-*   $P(00) = |1/\sqrt{2}|^2 = 0.5$
-*   $P(01) = 0.0$
-*   $P(10) = 0.0$
-*   $P(11) = |1/\sqrt{2}|^2 = 0.5$
-
-Measuring qubit 0 immediately determines qubit 1: if qubit 0 collapses to $0$, qubit 1 is guaranteed to be $0$; if qubit 0 collapses to $1$, qubit 1 is guaranteed to be $1$.
-
----
-
-## 💻 Python Implementation
-
-```python
-from qvm.ir import QuantumCircuit
-from qvm.simulator import Simulator
-from qvm.parser import OpenQASM2Parser
-
-# Define Bell state in OpenQASM
-QASM = """
-OPENQASM 2.0;
-include "qelib1.inc";
-
-qreg q[2];
-creg c[2];
+```qasm observable=ZZ
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
 
 h q[0];
 cx q[0], q[1];
 
-measure q[0] -> c[0];
-measure q[1] -> c[1];
-"""
-
-# Parse into QVM Intermediate Representation
-bell_circuit = OpenQASM2Parser.parse(QASM)
-
-# 1. Exact simulation
-sim = Simulator()
-state, mem = sim.simulate(bell_circuit)
-probs = (abs(state) ** 2).round(3)
-print("Exact probabilities [00, 01, 10, 11]:", probs)
-
-# 2. Sample 2,000 shots
-counts = sim.sample(bell_circuit, shots=2000, seed=42)
-print("Sampled counts:", sorted(counts.items()))
-
-# Verification: only '00' and '11' can appear in an ideal simulation
-assert set(counts.keys()) <= {"00", "11"}, "Violation of entanglement correlation!"
-print("Bell state successfully verified!")
+c[0] = measure q[0];
+c[1] = measure q[1];
 ```
 
-### Verified Output
-```text
-Exact probabilities [00, 01, 10, 11]: [0.5 0.  0.  0.5]
-Sampled counts: [('00', 986), ('11', 1014)]
-Bell state successfully verified!
+The chart shows **50.0% for |00⟩ and 50.0% for |11⟩**, and nothing else. Each qubit on its own is a fair coin, but the two coins always land the same way.
+
+The observable `ZZ` is +1 when the qubits agree and −1 when they differ, so its average measures the correlation. The **Expectation ⟨H⟩** card shows **1.0000**: perfect agreement.
+
+## Opposite answers: |Ψ+⟩
+
+Add one `x` on `q[1]` at the end and the qubits now always *disagree*:
+
+```qasm observable=ZZ
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
+
+h q[0];
+cx q[0], q[1];
+x q[1];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
 ```
 
----
+You get **50.0% for |01⟩ and 50.0% for |10⟩**, and ⟨ZZ⟩ = **−1.0000**. Still perfectly correlated, just the other way round.
 
-## 🔄 Cross-Framework Export (Qiskit & Cirq)
+## Random is not the same as entangled
 
-QVM provides a bidirectional bridge. Any QVM circuit converts directly to native Qiskit `QuantumCircuit` and Cirq `Circuit` objects:
+Here both qubits get their own Hadamard and no `cx`. Each is still a fair coin:
+
+```qasm observable=ZZ
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
+
+h q[0];
+h q[1];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+```
+
+Now all four outcomes appear at **25.0%** each, and ⟨ZZ⟩ = **0.0000**: knowing one qubit tells you nothing about the other. In **Sampled Counts** the 1,000 shots split 263 / 257 / 240 / 240. That correlation, present in the Bell state and absent here, is what entanglement adds.
+
+## What noise does to entanglement
+
+Real chips make mistakes. This example runs the Bell state on the simulated chip `fake_5q_drifting` with the noisy density-matrix engine:
+
+```qasm device=fake_5q_drifting engine=density_matrix observable=ZZ
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
+
+h q[0];
+cx q[0], q[1];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+```
+
+- The "wrong" outcomes appear: about **2.4% each for |01⟩ and |10⟩**, with **47.6%** left for |00⟩ and |11⟩.
+- ⟨ZZ⟩ drops from 1.0000 to **0.9047**: the qubits now disagree about 5% of the time.
+- **ESP Reliability** says about **95%**: the estimated chance that no gate or readout error happens at all.
+
+Switch the **Circuit Diagram** to **Physical (Routed)**: your two qubits run on the chip's qubits `P0` and `P2`.
+
+## Try it yourself
+
+- Replace `h q[0];` with `ry(pi/3) q[0];` in the first example. The qubits still always agree, but |00⟩ is now three times as likely as |11⟩, and ⟨ZZ⟩ is still 1.0000. Correlation and equal odds are different things.
+- Extend the Bell state to three qubits with `cx q[1], q[2];` (and `qubit[3]`, `bit[3]`). This is a *GHZ state*; the **5-Qubit GHZ** preset takes it to five.
+
+## Do it in Python
 
 ```python
-# Convert to Qiskit
-qiskit_circ = bell_circuit.to_qiskit()
-print("Qiskit ops:", qiskit_circ.count_ops())
+from qvm.ir import QuantumCircuit
+from qvm.observable import Hamiltonian
+from qvm.simulator import Simulator
+import numpy as np
 
-# Convert to Cirq
-cirq_circ = bell_circuit.to_cirq()
-print("Cirq ops count:", len(list(cirq_circ.all_operations())))
+bell = QuantumCircuit(2)
+bell.add_operation("h", [0])
+bell.add_operation("cx", [0, 1])
 
-# Execute directly on Qiskit Aer via QVM helper
-aer_counts = bell_circuit.run_qiskit_simulator(shots=1000)
-print("Aer counts:", aer_counts)
+sim = Simulator()
+state, _ = sim.simulate(bell)
+print("P(00, 01, 10, 11):", np.round(np.abs(state) ** 2, 3))   # [0.5 0.  0.  0.5]
+print("<ZZ> =", round(sim.expectation_value(bell, Hamiltonian.from_dict({"ZZ": 1.0})), 4))
 ```
 
----
-
-## 🌐 Running via the REST API (`/run`)
-
-You can execute this Bell-state simulation via the FastAPI endpoint:
-
-```bash
-curl -X POST "http://127.0.0.1:8000/run" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "source_type": "json",
-    "nqubits": 2,
-    "circuit": [
-      {"name": "h", "qubits": [0]},
-      {"name": "cx", "qubits": [0, 1]},
-      {"name": "measure", "qubits": [0], "register": "c", "cbit": 0},
-      {"name": "measure", "qubits": [1], "register": "c", "cbit": 1}
-    ],
-    "transpile": true,
-    "routing": "sabre",
-    "shots": 1000,
-    "seed": 42
-  }'
-```
-
-### Response Highlights
-*   `probabilities`: `[0.5, 0.0, 0.0, 0.5]`
-*   `counts`: `{"00": 498, "11": 502}`
-*   `circuit_plot`: Base64 PNG showing the routed circuit.
-*   `histogram_plot`: Base64 PNG with 50/50 bars on `00` and `11`.
-
----
-
-## 🖥️ Running in the Web Dashboard
-
-1. Start the web application: `npm run dev` in `web/` (or visit the deployed dashboard).
-2. Enter the OpenQASM 3.0 snippet:
-   ```qasm
-   OPENQASM 3.0;
-   include "stdgates.inc";
-   qubit[2] q;
-   bit[2] c;
-   h q[0];
-   cx q[0], q[1];
-   c[0] = measure q[0];
-   c[1] = measure q[1];
-   ```
-3. In the right control panel, set **Shots** to `1000`.
-4. Click **Run**.
-5. Observe the probability histogram: two equal spikes at `00` and `11`.
-
-Next tutorial: [Tutorial 3: Grover's Search Algorithm](/docs/730_Tutorial_Grovers_Algorithm).
+**Next:** [Tutorial 3: Grover's search](/docs/730_Tutorial_Grovers_Algorithm).

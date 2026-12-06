@@ -1,0 +1,44 @@
+<svg class="doc-diagram-svg" data-diagram="vqe-loop" data-source-sha256="489bea47cbf3a4cd380be300b2a5891ef57f0f231ba0b9d883e029be1f3b3124" style="max-width:1217px" focusable="false"
+ viewBox="0.00 0.00 913.00 104.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(7.2 97.03)">
+<g id="node1" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M141.78,-87.95C141.78,-87.95 12,-87.95 12,-87.95 6,-87.95 0,-81.95 0,-75.95 0,-75.95 0,-50.87 0,-50.87 0,-44.87 6,-38.87 12,-38.87 12,-38.87 141.78,-38.87 141.78,-38.87 147.78,-38.87 153.78,-44.87 153.78,-50.87 153.78,-50.87 153.78,-75.95 153.78,-75.95 153.78,-81.95 147.78,-87.95 141.78,-87.95"/>
+<text xml:space="preserve" text-anchor="middle" x="76.89" y="-68.66" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Classical optimiser</text>
+<text xml:space="preserve" text-anchor="middle" x="76.89" y="-49.16" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">picks an angle θ</text>
+</g>
+<g id="node2" class="node">
+<path fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" d="M356.06,-87.95C356.06,-87.95 205.28,-87.95 205.28,-87.95 199.28,-87.95 193.28,-81.95 193.28,-75.95 193.28,-75.95 193.28,-50.87 193.28,-50.87 193.28,-44.87 199.28,-38.87 205.28,-38.87 205.28,-38.87 356.06,-38.87 356.06,-38.87 362.06,-38.87 368.06,-44.87 368.06,-50.87 368.06,-50.87 368.06,-75.95 368.06,-75.95 368.06,-81.95 362.06,-87.95 356.06,-87.95"/>
+<text xml:space="preserve" text-anchor="middle" x="280.67" y="-68.66" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Quantum circuit</text>
+<text xml:space="preserve" text-anchor="middle" x="280.67" y="-49.16" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">prepares a trial state</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M154.17,-63.41C163.93,-63.41 174.01,-63.41 184.02,-63.41"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="183.97,-65.86 190.97,-63.41 183.97,-60.96 183.97,-65.86"/>
+<text xml:space="preserve" text-anchor="middle" x="173.53" y="-67.76" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">θ</text>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M586.34,-89.83C586.34,-89.83 413.06,-89.83 413.06,-89.83 407.06,-89.83 401.06,-83.83 401.06,-77.83 401.06,-77.83 401.06,-49 401.06,-49 401.06,-43 407.06,-37 413.06,-37 413.06,-37 586.34,-37 586.34,-37 592.34,-37 598.34,-43 598.34,-49 598.34,-49 598.34,-77.83 598.34,-77.83 598.34,-83.83 592.34,-89.83 586.34,-89.83"/>
+<text xml:space="preserve" text-anchor="middle" x="499.7" y="-70.54" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Measure the energy ⟨H⟩</text>
+<text xml:space="preserve" text-anchor="middle" x="499.7" y="-47.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">(Expectation card)</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M368.38,-63.41C376.19,-63.41 384.15,-63.41 392.09,-63.41"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="391.89,-65.86 398.89,-63.41 391.89,-60.96 391.89,-65.86"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" stroke-dasharray="5,2" d="M444.14,-36.47C421.23,-26.58 393.94,-16.6 368.06,-11.66 291.76,2.9 269.24,4.59 193.28,-11.66 171.67,-16.28 149.22,-25.27 129.93,-34.47"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="128.99,-32.21 123.78,-37.48 131.14,-36.61 128.99,-32.21"/>
+<text xml:space="preserve" text-anchor="middle" x="280.67" y="-16.01" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">lower? keep going</text>
+</g>
+<g id="node4" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M886.87,-87.95C886.87,-87.95 736.09,-87.95 736.09,-87.95 730.09,-87.95 724.09,-81.95 724.09,-75.95 724.09,-75.95 724.09,-50.87 724.09,-50.87 724.09,-44.87 730.09,-38.87 736.09,-38.87 736.09,-38.87 886.87,-38.87 886.87,-38.87 892.87,-38.87 898.87,-44.87 898.87,-50.87 898.87,-50.87 898.87,-75.95 898.87,-75.95 898.87,-81.95 892.87,-87.95 886.87,-87.95"/>
+<text xml:space="preserve" text-anchor="middle" x="811.48" y="-68.66" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Lowest energy found</text>
+<text xml:space="preserve" text-anchor="middle" x="811.48" y="-49.16" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">≈ ground state</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M598.72,-63.41C635.8,-63.41 677.94,-63.41 714.81,-63.41"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="714.75,-65.86 721.75,-63.41 714.75,-60.96 714.75,-65.86"/>
+<text xml:space="preserve" text-anchor="middle" x="661.21" y="-67.76" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">no further drop</text>
+</g>
+</g>
+</svg>

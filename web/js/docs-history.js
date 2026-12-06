@@ -45,6 +45,7 @@ const LATEX_SYMBOLS = {
   in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", forall: "∀", exists: "∃",
   infty: "∞", partial: "∂", nabla: "∇", sum: "∑", prod: "∏", int: "∫",
   langle: "⟨", rangle: "⟩", mid: "∣", ldots: "…", cdots: "⋯",
+  quad: " ", qquad: "  ",
   mathbb: "", mathrm: "", text: "", textbf: "", boldsymbol: "", mathbf: "", hat: "",
 };
 
@@ -80,7 +81,7 @@ function formatMathHtml(rawLatex) {
   s = s.replace(/\\(?:text|mathrm|mathbf|textbf|mathbb|operatorname)\{([^{}]+)\}/g, "$1");
   s = s.replace(/\\sqrt\{([^{}]+)\}/g, "√($1)");
   for (let pass = 0; pass < 2; pass++) {
-    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="math-frac"><span>$1</span><span>$2</span></span>');
+    s = s.replace(/\\[td]?frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="math-frac"><span>$1</span><span>$2</span></span>');
   }
   s = s.replace(/\\left([|(\[{]|\\langle|\\rangle)/g, "$1");
   s = s.replace(/\\right([|)\]}]|\\langle|\\rangle)/g, "$1");
@@ -136,6 +137,7 @@ function renderInlineMarkdown(raw) {
 }
 
 const RUN_ENGINES = new Set(["statevector", "density_matrix", "mps"]);
+const RUN_ROUTERS = new Set(["risk_fsabre", "fsabre", "zne_aware", "sabre", "greedy"]);
 const DIAGRAM_BASE = "docs-content/diagrams/";
 const diagramCache = new Map();
 
@@ -186,12 +188,22 @@ export async function hydrateDiagrams(rootEl) {
  * Without settings, "Open in Studio & run" uses the ideal statevector simulator.
  */
 export function parseRunSettings(info) {
-  const settings = { device: "", engine: "statevector" };
+  // observable: "" means "no observable", so a stale one from another circuit never sticks.
+  const settings = { device: "", engine: "statevector", observable: "" };
   for (const token of String(info || "").split(/\s+/).slice(1)) {
     const [key, value = ""] = token.split("=");
     if (key === "device" && /^[a-z0-9_]{0,40}$/.test(value)) settings.device = value;
     else if (key === "engine" && RUN_ENGINES.has(value)) settings.engine = value;
     else if (key === "shots" && /^\d{1,5}$/.test(value) && Number(value) <= 50000) settings.shots = Number(value);
+    else if (key === "routing" && RUN_ROUTERS.has(value)) settings.routing = value;
+    else if (key === "zne" && (value === "on" || value === "off")) settings.zne = value === "on";
+    else if (key === "observable") {
+      // Compact form: ZZ  or  ZZII:-0.5,IZZI:-0.5  (Pauli string[:coefficient], comma separated)
+      const terms = value.split(",").map((t) => t.match(/^([IXYZ]{1,24})(?::(-?\d+(?:\.\d+)?))?$/));
+      if (value && terms.every(Boolean)) {
+        settings.observable = JSON.stringify(Object.fromEntries(terms.map((m) => [m[1], m[2] ? Number(m[2]) : 1.0])));
+      }
+    }
   }
   return settings;
 }

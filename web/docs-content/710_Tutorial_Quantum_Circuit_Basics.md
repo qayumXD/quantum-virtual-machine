@@ -2,163 +2,109 @@
 title: 1 · Circuit basics
 group: Tutorials
 order: 10
-status: legacy
-tags: [tutorial, quantum-basics, beginner, openqasm, circuit-execution]
+summary: One qubit, three gates and a measurement - superposition, bit flips and rotations in the Workbench.
 ---
+# Tutorial 1: Circuit basics
 
-# Tutorial 1: Quantum Circuit Basics
+In this tutorial you will put a single qubit through three gates and read the results in the Workbench. It takes about ten minutes, and every example has an **Open in Studio & run** button that loads and runs it for you.
 
-Welcome to the foundational tutorial for the **Quantum Virtual Machine (QVM)**. This tutorial introduces the core concepts of quantum computation—qubits, quantum logic gates, measurement, and circuit execution—grounded in QVM's actual execution pipeline.
+**You will learn to:**
 
----
+1. describe a qubit with two *amplitudes* and turn them into measurement probabilities;
+2. use the `h`, `x` and `ry` gates;
+3. tell exact probabilities apart from sampled shot counts;
+4. read the **Expectation ⟨H⟩** card.
 
-## 🎯 Learning Objectives
+## A qubit in one paragraph
 
-By completing this tutorial, you will:
-1. Understand the state representation of a single qubit ($|0\rangle$, $|1\rangle$, and superpositions).
-2. Apply fundamental quantum gates ($X$, $H$, and $R_y$).
-3. Construct and run your first quantum circuit using **Python IR**, **OpenQASM**, and the **REST API**.
-4. Read and interpret statevector probability amplitudes versus shot-based sampling counts.
+A classical bit is 0 or 1. A qubit is a mix of both, written
 
----
+$$|\psi\rangle = \alpha|0\rangle + \beta|1\rangle, \qquad |\alpha|^2 + |\beta|^2 = 1.$$
 
-## 🔬 Core Theory: Qubits and Quantum Gates
+The numbers $\alpha$ and $\beta$ are *amplitudes*. When you measure, you get 0 with probability $|\alpha|^2$ and 1 with probability $|\beta|^2$, and the qubit is left in the state you saw. Gates are what change the amplitudes before you measure.
 
-### 1. The Qubit State
-A classical bit can only be in state $0$ or $1$. A quantum bit (qubit) lives in a 2-dimensional complex Hilbert space:
+## Step 1: Superposition with `h`
 
-$$|\psi\rangle = \alpha |0\rangle + \beta |1\rangle = \alpha \begin{pmatrix} 1 \\ 0 \end{pmatrix} + \beta \begin{pmatrix} 0 \\ 1 \end{pmatrix}$$
+The Hadamard gate turns $|0\rangle$ into an equal mix: $H|0\rangle = (|0\rangle + |1\rangle)/\sqrt{2}$, so each outcome has probability $1/2$.
 
-where $\alpha, \beta \in \mathbb{C}$ are complex probability amplitudes satisfying the normalization constraint:
+```qasm
+OPENQASM 3.0;
+qubit[1] q;
+bit[1] c;
 
-$$|\alpha|^2 + |\beta|^2 = 1$$
+h q[0];
 
-When measured in the computational basis ($Z$-basis), the probability of finding the qubit in state $|0\rangle$ is $P(0) = |\alpha|^2$, and in state $|1\rangle$ is $P(1) = |\beta|^2$.
+c[0] = measure q[0];
+```
 
-### 2. Quantum Gates
-Quantum operations are represented by unitary matrices ($U^\dagger U = I$). Key single-qubit gates supported natively by QVM include:
+Run it. The chart shows **50.0% for |0⟩ and 50.0% for |1⟩**, and the badge says **Ideal · exact**: these are the exact probabilities.
 
-*   **Pauli-X (Bit-flip gate)**:
-    $$X = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}, \quad X|0\rangle = |1\rangle, \quad X|1\rangle = |0\rangle$$
+Now click **Sampled Counts**. With 1,000 shots and seed 42 you get **503 × |0⟩ and 497 × |1⟩**. A real quantum computer only ever gives you counts like these. They wobble around the exact probabilities, just as 1,000 coin flips rarely give exactly 500 heads.
 
-*   **Hadamard Gate ($H$)**: Creates an equal superposition:
-    $$H = \frac{1}{\sqrt{2}}\begin{pmatrix} 1 & 1 \\ 1 & -1 \end{pmatrix}, \quad H|0\rangle = \frac{|0\rangle + |1\rangle}{\sqrt{2}} \equiv |+\rangle$$
+## Step 2: A bit flip with `x`
 
-*   **Rotation-Y Gate ($R_y(\theta)$)**:
-    $$R_y(\theta) = \exp\left(-i\frac{\theta}{2}Y\right) = \begin{pmatrix} \cos(\theta/2) & -\sin(\theta/2) \\ \sin(\theta/2) & \cos(\theta/2) \end{pmatrix}$$
+The `x` gate swaps the amplitudes of $|0\rangle$ and $|1\rangle$: it is the quantum NOT gate.
 
----
+```qasm
+OPENQASM 3.0;
+qubit[1] q;
+bit[1] c;
 
-## 💻 Method 1: Python API Execution
+x q[0];
 
-You can build and simulate circuits directly in Python using `qvm.ir.QuantumCircuit` and `qvm.simulator.Simulator`.
+c[0] = measure q[0];
+```
+
+The chart shows **100.0% for |1⟩**, and every one of the 1,000 shots reads 1. No superposition here, so there is no randomness either.
+
+## Step 3: Any mix you like with `ry`
+
+The rotation $R_y(\theta)$ tips the qubit part of the way from $|0\rangle$ towards $|1\rangle$:
+
+$$R_y(\theta)|0\rangle = \cos\tfrac{\theta}{2}|0\rangle + \sin\tfrac{\theta}{2}|1\rangle, \qquad P(1) = \sin^2\tfrac{\theta}{2}.$$
+
+With $\theta = \pi/3$ you expect $P(1) = \sin^2(\pi/6) = 1/4$. This example also sets the observable to `Z`, which is +1 for outcome 0 and −1 for outcome 1.
+
+```qasm observable=Z
+OPENQASM 3.0;
+qubit[1] q;
+bit[1] c;
+
+ry(pi/3) q[0];
+
+c[0] = measure q[0];
+```
+
+The chart shows **75.0% for |0⟩ and 25.0% for |1⟩**, and the sampled counts are **743 × |0⟩ and 257 × |1⟩**. The **Expectation ⟨H⟩** card shows **0.5000**: the average of +1 and −1 weighted by 75% and 25%, that is $0.75 - 0.25$.
+
+## Try it yourself
+
+Edit the angle in the editor and press **Run Simulation** (`Ctrl+Enter`):
+
+- `ry(pi/2) q[0];` - an equal mix again, like `h`.
+- `ry(pi) q[0];` - all the way to $|1\rangle$, like `x`.
+- `ry(2*pi/3) q[0];` - predict the probabilities before you run it.
+
+Then click **Add realistic noise** under the chart. Even a one-gate circuit picks up a little error on a real chip.
+
+## Do it in Python
+
+The same circuit can be built and run from Python with QVM's own library:
 
 ```python
 from qvm.ir import QuantumCircuit
 from qvm.simulator import Simulator
 import numpy as np
 
-# 1. Instantiate a 1-qubit circuit with 1 classical bit register
 qc = QuantumCircuit(1)
 qc.add_classical_register("c", 1)
-
-# 2. Apply Hadamard to create superposition (|0> -> (|0> + |1>)/sqrt(2))
-qc.add_operation("h", [0])
-
-# 3. Add measurement operation
+qc.add_operation("ry", [0], [np.pi / 3])
 qc.add_operation("measure", [0], target_bit=("c", 0))
 
-# 4. Simulate exact statevector
 sim = Simulator()
-state, mem = sim.simulate(qc)
-probabilities = np.abs(state) ** 2
-
-print("Statevector:", state)
-print("Probabilities (|0>, |1>):", probabilities.round(4))
-
-# 5. Perform shot-based sampling (1000 shots)
-counts = sim.sample(qc, shots=1000, seed=42)
-print("Measurement counts (1000 shots):", counts)
+state, _ = sim.simulate(qc)
+print("P(0), P(1):", np.round(np.abs(state) ** 2, 3))   # [0.75 0.25]
+print("1000 shots:", sim.sample(qc, shots=1000, seed=42))
 ```
 
-### Expected Output
-```text
-Statevector: [0.70710678+0.j 0.70710678+0.j]
-Probabilities (|0>, |1>): [0.5 0.5]
-Measurement counts (1000 shots): {'0': 508, '1': 492}
-```
-
----
-
-## 📝 Method 2: OpenQASM 3.0 Program
-
-QVM includes a full OpenQASM 3 parser. You can write your circuit in standard OpenQASM 3.0 text:
-
-```qasm
-OPENQASM 3.0;
-include "stdgates.inc";
-
-qubit[1] q;
-bit[1] c;
-
-// Put qubit 0 into equal superposition
-h q[0];
-
-// Measure qubit 0 into classical register c[0]
-c[0] = measure q[0];
-```
-
-To run this with QVM CLI:
-```bash
-qvm circuit.qasm --shots 1000 --seed 42
-```
-
----
-
-## 🌐 Method 3: REST API (`/run`)
-
-You can execute the exact same circuit over HTTP via the QVM FastAPI backend.
-
-### Request (`curl`)
-```bash
-curl -X POST "http://127.0.0.1:8000/run" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "source_type": "json",
-    "nqubits": 1,
-    "circuit": [
-      {"name": "h", "qubits": [0]},
-      {"name": "measure", "qubits": [0], "register": "c", "cbit": 0}
-    ],
-    "shots": 1000,
-    "seed": 42
-  }'
-```
-
-### JSON Response
-```json
-{
-  "probabilities": [0.5, 0.5],
-  "classical_memory": {"c": [1]},
-  "transpiled_operations": [
-    {"name": "h", "qubits": [0]},
-    {"name": "measure", "qubits": [0], "register": "c", "cbit": 0}
-  ],
-  "nqubits": 1,
-  "circuit_plot": "iVBORw0KGgoAAAANSUhEUg...",
-  "histogram_plot": "iVBORw0KGgoAAAANSUhEUg...",
-  "counts": {"0": 508, "1": 492},
-  "openqasm2": "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[1];\ncreg c[1];\nh q[0];\nmeasure q[0] -> c[0];\n",
-  "expectation_value": null,
-  "noise_summary": null
-}
-```
-
----
-
-## 📊 Summary & Key Takeaways
-
-1. **Statevector vs. Sampling**: `probabilities` in QVM yields exact analytical values ($|\psi_i|^2$). When `shots > 0`, QVM simulates real quantum projective measurements returning integer count frequencies.
-2. **Canonical IR**: Every circuit regardless of input language is lowered into QVM's internal representation, enabling seamless conversion to Qiskit (`qc.to_qiskit()`) and Cirq (`qc.to_cirq()`).
-
-Next tutorial: [Tutorial 2: Quantum Entanglement & Bell States](/docs/720_Tutorial_Quantum_Entanglement).
+**Next:** [Tutorial 2: Entanglement and Bell states](/docs/720_Tutorial_Quantum_Entanglement).

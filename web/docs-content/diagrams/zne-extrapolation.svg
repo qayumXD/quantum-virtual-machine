@@ -1,0 +1,45 @@
+<svg class="doc-diagram-svg" data-diagram="zne-extrapolation" data-source-sha256="6e194bfd59896ddc4000195c4e48ee11a707ed6b1a467a7e1a1900fe986848db" style="max-width:832px" focusable="false"
+ viewBox="0.00 0.00 624.00 122.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(7.2 114.78)">
+<g id="node1" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M145.53,-107.58C145.53,-107.58 49.5,-107.58 49.5,-107.58 43.5,-107.58 37.5,-101.58 37.5,-95.58 37.5,-95.58 37.5,-75 37.5,-75 37.5,-69 43.5,-63 49.5,-63 49.5,-63 145.53,-63 145.53,-63 151.53,-63 157.53,-69 157.53,-75 157.53,-75 157.53,-95.58 157.53,-95.58 157.53,-101.58 151.53,-107.58 145.53,-107.58"/>
+<text xml:space="preserve" text-anchor="middle" x="97.51" y="-89.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Run as written</text>
+<text xml:space="preserve" text-anchor="middle" x="97.51" y="-71.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">noise × 1</text>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M377.06,-75.58C377.06,-75.58 236.03,-75.58 236.03,-75.58 230.03,-75.58 224.03,-69.58 224.03,-63.58 224.03,-63.58 224.03,-43 224.03,-43 224.03,-37 230.03,-31 236.03,-31 236.03,-31 377.06,-31 377.06,-31 383.06,-31 389.06,-37 389.06,-43 389.06,-43 389.06,-63.58 389.06,-63.58 389.06,-69.58 383.06,-75.58 377.06,-75.58"/>
+<text xml:space="preserve" text-anchor="middle" x="306.55" y="-57.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Fit a curve through</text>
+<text xml:space="preserve" text-anchor="middle" x="306.55" y="-39.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">the measured values</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M158.12,-76.08C175.91,-73.33 195.83,-70.25 215.13,-67.26"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="215.31,-69.72 221.86,-66.23 214.56,-64.87 215.31,-69.72"/>
+</g>
+<g id="node2" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M183.03,-44.58C183.03,-44.58 12,-44.58 12,-44.58 6,-44.58 0,-38.58 0,-32.58 0,-32.58 0,-12 0,-12 0,-6 6,0 12,0 12,0 183.03,0 183.03,0 189.03,0 195.03,-6 195.03,-12 195.03,-12 195.03,-32.58 195.03,-32.58 195.03,-38.58 189.03,-44.58 183.03,-44.58"/>
+<text xml:space="preserve" text-anchor="middle" x="97.51" y="-26.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Fold every gate (G G† G)</text>
+<text xml:space="preserve" text-anchor="middle" x="97.51" y="-8.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">noise × 2…3</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M195.36,-36.79C202.02,-37.79 208.72,-38.79 215.34,-39.78"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="214.6,-42.15 221.89,-40.76 215.33,-37.3 214.6,-42.15"/>
+</g>
+<g id="node4" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M573.72,-107.58C573.72,-107.58 454.44,-107.58 454.44,-107.58 448.44,-107.58 442.44,-101.58 442.44,-95.58 442.44,-95.58 442.44,-75 442.44,-75 442.44,-69 448.44,-63 454.44,-63 454.44,-63 573.72,-63 573.72,-63 579.72,-63 585.72,-69 585.72,-75 585.72,-75 585.72,-95.58 585.72,-95.58 585.72,-101.58 579.72,-107.58 573.72,-107.58"/>
+<text xml:space="preserve" text-anchor="middle" x="514.08" y="-89.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Read the curve at</text>
+<text xml:space="preserve" text-anchor="middle" x="514.08" y="-71.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">noise × 0</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M389.37,-66.03C403.96,-68.3 419.15,-70.67 433.68,-72.93"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="433.06,-75.31 440.36,-73.97 433.82,-70.47 433.06,-75.31"/>
+</g>
+<g id="node5" class="node">
+<path fill="none" stroke="var(--border-control)" stroke-width="1.2" stroke-dasharray="5,2" d="M598.09,-44.58C598.09,-44.58 430.06,-44.58 430.06,-44.58 424.06,-44.58 418.06,-38.58 418.06,-32.58 418.06,-32.58 418.06,-12 418.06,-12 418.06,-6 424.06,0 430.06,0 430.06,0 598.09,0 598.09,0 604.09,0 610.09,-6 610.09,-12 610.09,-12 610.09,-32.58 610.09,-32.58 610.09,-38.58 604.09,-44.58 598.09,-44.58"/>
+<text xml:space="preserve" text-anchor="middle" x="514.08" y="-26.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-secondary)">Price: more shots, and</text>
+<text xml:space="preserve" text-anchor="middle" x="514.08" y="-8.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-secondary)">the estimate gets noisier</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" stroke-dasharray="5,2" d="M389.37,-40.95C398.66,-39.55 408.19,-38.11 417.63,-36.69"/>
+</g>
+</g>
+</svg>

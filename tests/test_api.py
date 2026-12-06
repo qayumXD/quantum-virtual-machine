@@ -640,3 +640,39 @@ def test_compare_routing_shares_the_preflight_slot():
     finally:
         app_module._PREFLIGHT_SLOTS.release()
     assert resp.status_code == 429
+
+
+def test_logical_counts_follow_classical_bit_order_after_routing():
+    """Routed teleportation puts Bob's q[2] on P1; counts must still be keyed c[0], c[1], c[2]."""
+    teleport_one = (
+        "OPENQASM 3.0;\nqubit[3] q;\nbit[3] c;\nx q[0];\nh q[1];\ncx q[1], q[2];\ncx q[0], q[1];\nh q[0];\n"
+        "c[0] = measure q[0];\nc[1] = measure q[1];\nif (c[1] == 1) { x q[2]; }\nif (c[0] == 1) { z q[2]; }\n"
+        "c[2] = measure q[2];\n"
+    )
+    data = client.post("/run", json={
+        "source_type": "qasm", "qasm": teleport_one, "engine": "statevector", "shots": 1000, "seed": 42,
+        "transpile": True, "routing": "risk_fsabre", "restore_mapping": False, "device_backend": "fake_5q_drifting",
+        "include_plots": False,
+    }).json()
+    layout = {int(k): int(v) for k, v in data["routing_layout"].items()}
+    assert layout[2] < layout[1], "test needs a routing that reorders q[1] and q[2]"
+    bob = sum(v for k, v in data["logical_counts"].items() if k[2] == "1")
+    assert bob > 950  # Bob always receives |1>; only readout errors flip a few shots
+    assert data["logical_counts"] != data["counts"]
+
+
+def test_counts_use_one_bit_order_across_engines_and_measure_targets():
+    x_q0 = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nx q[0];\nc[0] = measure q[0];\nc[1] = measure q[1];\n"
+    for engine in ("statevector", "density_matrix", "mps"):
+        data = client.post("/run", json={"source_type": "qasm", "qasm": x_q0, "engine": engine, "shots": 50, "include_plots": False}).json()
+        assert data["logical_counts"] == {"10": 50}, engine  # character i = c[i]
+    swapped = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nx q[0];\nc[1] = measure q[0];\nc[0] = measure q[1];\n"
+    data = client.post("/run", json={"source_type": "qasm", "qasm": swapped, "shots": 50, "include_plots": False}).json()
+    assert data["logical_counts"] == {"01": 50}  # q[0]=1 was recorded in c[1]
+
+
+def test_observable_larger_than_circuit_is_a_clear_400():
+    one_qubit = "OPENQASM 3.0;\nqubit[1] q;\nbit[1] c;\nh q[0];\nc[0] = measure q[0];\n"
+    resp = client.post("/run", json={"source_type": "qasm", "qasm": one_qubit, "expectation_pauli": {"ZZ": 1.0}, "include_plots": False})
+    assert resp.status_code == 400
+    assert "covers 2 qubits but the circuit has 1" in resp.json()["detail"]

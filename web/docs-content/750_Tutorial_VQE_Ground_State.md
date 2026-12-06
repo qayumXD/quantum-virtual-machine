@@ -2,202 +2,105 @@
 title: 5 · VQE ground state
 group: Tutorials
 order: 50
-status: legacy
-tags: [tutorial, vqe, quantum-chemistry, variational-algorithms, hamiltonian, expectation-value]
+summary: Find the ground-state energy of the hydrogen molecule by tuning one angle, then see how noise shifts the answer.
 ---
+# Tutorial 5: VQE ground state
 
-# Tutorial 5: Variational Quantum Eigensolver (VQE)
+The *Variational Quantum Eigensolver* (VQE) estimates the lowest energy of a molecule, its *ground state*, which is what chemists need to predict how it bonds and reacts. A quantum computer prepares trial states and measures their energy; a classical computer adjusts the trial until the energy stops dropping. In this tutorial you will play the classical part yourself for the hydrogen molecule H₂.
 
-The **Variational Quantum Eigensolver (VQE)** is a leading hybrid quantum-classical algorithm designed for the Noisy Intermediate-Scale Quantum (NISQ) era. It calculates the ground-state energy of quantum systems (such as molecules) by combining shallow parameterized quantum circuits with classical numerical optimizers.
+**You will learn to:**
 
-In this tutorial, you will calculate the ground-state electronic energy of the molecular hydrogen molecule ($\text{H}_2$) using the Quantum Virtual Machine (QVM).
+1. write a molecule's energy as a Pauli observable;
+2. read the energy of a trial state from the **Expectation ⟨H⟩** card;
+3. tune a circuit parameter to minimise that energy;
+4. see how hardware noise biases the result.
 
----
+## How VQE works
 
-## 🎯 Learning Objectives
+![VQE loop: a classical optimiser picks an angle θ, the quantum circuit prepares a trial state, its energy is measured, and the loop repeats until the energy stops dropping.](diagram:vqe-loop)
 
-1. Understand the Rayleigh-Ritz variational principle in quantum mechanics.
-2. Formulate molecular electronic Hamiltonians as sums of Pauli operators.
-3. Design a hardware-efficient parameterized quantum ansatz $U(\vec{\theta})$.
-4. Evaluate expectation values $\langle H \rangle_{\vec{\theta}}$ using QVM's `Hamiltonian` and `Simulator`.
-5. Optimize variational parameters using classical optimizers to find the ground state energy.
+The *variational principle* guarantees that no trial state can have an energy below the true ground state. So the lowest energy you can reach is the best estimate, and getting lower always means getting closer.
 
----
+## The hydrogen molecule on two qubits
 
-## 🔬 Mathematical Theory
+At its usual bond length, the electronic energy of H₂ (in the minimal STO-3G basis, reduced to two qubits) is
 
-### 1. The Variational Principle
-For any Hermitian Hamiltonian operator $H$ and any normalized quantum trial state $|\psi(\vec{\theta})\rangle$, the expectation value of energy is bounded below by the true ground-state eigenvalue $E_0$:
+$$H = -1.052373\,II + 0.397937\,IZ - 0.397937\,ZI - 0.011280\,ZZ + 0.180931\,XX$$
 
-$$\langle H \rangle_{\vec{\theta}} = \langle \psi(\vec{\theta}) | H | \psi(\vec{\theta}) \rangle \ge E_0$$
+in Hartree (Ha). Each term is a Pauli string over the two qubits; this is exactly what goes into Studio's **Pauli Observable JSON**.
 
-The variational approach searches for parameter values $\vec{\theta}^*$ that minimize this expectation value:
+The trial circuit starts from the *Hartree-Fock* state $|01\rangle$ (`x q[0]`), the simple chemistry guess, and mixes in $|10\rangle$ by an amount set by one angle $\theta$:
 
-$$\vec{\theta}^* = \arg\min_{\vec{\theta}} \langle \psi(\vec{\theta}) | H | \psi(\vec{\theta}) \rangle \implies E(\vec{\theta}^*) \approx E_0$$
+```qasm observable=II:-1.052373,IZ:0.397937,ZI:-0.397937,ZZ:-0.011280,XX:0.180931
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
 
-### 2. Molecular Hydrogen ($\text{H}_2$) Hamiltonian
-In the STO-3G minimal basis at the equilibrium bond distance ($R = 0.735\text{ \AA}$), the electronic Hamiltonian of $\text{H}_2$ can be mapped via the Jordan-Wigner or parity transformation to a 2-qubit Hamiltonian:
-
-$$H_{\text{mol}} = c_0 I + c_1 Z_0 + c_2 Z_1 + c_3 Z_0 Z_1 + c_4 X_0 X_1$$
-
-With numerical coefficients (including nuclear repulsion energy offset $c_0 = -1.052373\text{ Ha}$):
-*   $c_1 = -0.397937$ ($Z_0 I_1$)
-*   $c_2 = +0.397937$ ($I_0 Z_1$)
-*   $c_3 = -0.011280$ ($Z_0 Z_1$)
-*   $c_4 = +0.180931$ ($X_0 X_1$)
-
-The true ground state energy of this matrix is:
-$$E_0 = -1.137306\text{ Hartree (Ha)}$$
-
-### 3. The Parameterized Ansatz
-We use a hardware-efficient 4-parameter ansatz consisting of parameterized $R_y$ rotation gates and entangling $CX$ gates:
-
-```mermaid
-graph LR
-    q0["q[0]: |0>"] --> Ry0["Ry(θ0)"] --> CNOT1_C["●"] --> W0["────"] --> CNOT2_C["●"] --> Ry3["Ry(θ3)"]
-    q1["q[1]: |0>"] --> Ry1["Ry(θ1)"] --> CNOT1_T["X"] --> Ry2["Ry(θ2)"] --> CNOT2_T["X"] --> W1["────"]
-    CNOT1_C --- CNOT1_T
-    CNOT2_C --- CNOT2_T
+// Hartree-Fock start |01>, then one tunable rotation
+x q[0];
+ry(-0.223) q[1];
+cx q[1], q[0];
 ```
 
----
+The **Expectation ⟨H⟩** card shows **−1.8573** Ha. The chart shows the state is mostly $|01\rangle$ (98.8%) with a little $|10\rangle$ (1.2%): electrons spend a small part of their time in the higher orbital, and that lowers the energy.
 
-## 💻 Python Implementation
+## Be the optimiser
+
+Change the angle in `ry(...)` and run again (`Ctrl+Enter`). Here is what you should find:
+
+| θ | Energy ⟨H⟩ (Ha) |
+| --- | --- |
+| 0 (Hartree-Fock only) | −1.8370 |
+| −0.1 | −1.8511 |
+| −0.223 | **−1.8573** |
+| −0.3 | −1.8549 |
+| −0.5 | −1.8263 |
+| +0.223 | −1.7772 |
+
+The energy is lowest near θ = −0.223, and −1.8573 Ha matches the exact ground-state energy of this Hamiltonian to four decimals. Notice two things:
+
+- Hartree-Fock alone (θ = 0) misses about **0.020 Ha**. That gap is the *correlation energy*, and capturing it is the whole point of VQE.
+- The sign of θ matters: +0.223 gives a much *higher* energy, because it mixes in $|10\rangle$ with the wrong phase.
+
+## Add noise
+
+Real hardware shifts the measured energy. This example runs the same circuit on `fake_5q_bowtie` with the noisy density-matrix engine:
+
+```qasm device=fake_5q_bowtie engine=density_matrix observable=II:-1.052373,IZ:0.397937,ZI:-0.397937,ZZ:-0.011280,XX:0.180931
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[2] q;
+bit[2] c;
+
+// Hartree-Fock start |01>, then one tunable rotation
+x q[0];
+ry(-0.223) q[1];
+cx q[1], q[0];
+```
+
+The energy rises to **−1.8157** Ha, about **0.042 Ha too high**. That is twice the correlation energy you were trying to capture: noise can wipe out the very effect VQE is meant to measure. [Tutorial 7: Should I use ZNE?](/docs/770_Tutorial_Should_I_Use_ZNE) shows how error mitigation pulls the estimate back.
+
+## Do it in Python
 
 ```python
-import numpy as np
-from scipy.optimize import minimize
 from qvm.ir import QuantumCircuit
-from qvm.simulator import Simulator
 from qvm.observable import Hamiltonian
+from qvm.simulator import Simulator
+import numpy as np
 
-# 1. Define the H2 Hamiltonian in Pauli basis
-OFFSET = -1.052373245772859  # Nuclear repulsion and constant energy offset (Hartree)
-H = Hamiltonian.from_dict({
-    "ZI": -0.39793742484318045,
-    "IZ":  0.39793742484318045,
-    "ZZ": -0.01128010425623538,
-    "XX":  0.18093119978423156,
-})
+h2 = Hamiltonian.from_dict({"II": -1.052373, "IZ": 0.397937, "ZI": -0.397937, "ZZ": -0.011280, "XX": 0.180931})
 
-# 2. Define the parameterized quantum ansatz
-def create_ansatz(params):
-    a, b, c, d = params
+def energy(theta):
     qc = QuantumCircuit(2)
-    # Layer 1: parameterized single-qubit rotations
-    qc.add_operation("ry", [0], params=[a])
-    qc.add_operation("ry", [1], params=[b])
-    # Entangling block
-    qc.add_operation("cx", [0, 1])
-    qc.add_operation("ry", [1], params=[c])
-    qc.add_operation("cx", [0, 1])
-    qc.add_operation("ry", [0], params=[d])
-    return qc
+    qc.add_operation("x", [0])
+    qc.add_operation("ry", [1], [theta])
+    qc.add_operation("cx", [1, 0])
+    return Simulator().expectation_value(qc, h2)
 
-# 3. Cost function: evaluates expectation value <H> on QVM
-sim = Simulator()
-
-def energy_cost(params):
-    circuit = create_ansatz(params)
-    exp_val = sim.expectation_value(circuit, H)
-    return float(OFFSET + exp_val)
-
-# 4. Classical Optimization (Nelder-Mead)
-rng = np.random.default_rng(42)
-initial_guess = rng.uniform(-np.pi, np.pi, 4)
-
-res = minimize(
-    energy_cost,
-    initial_guess,
-    method="Nelder-Mead",
-    options={"maxiter": 500, "fatol": 1e-7}
-)
-
-vqe_energy = res.fun
-
-# 5. Exact diagonalization of Hamiltonian matrix for comparison
-H_matrix = H.to_matrix(2) + OFFSET * np.eye(4)
-exact_ground_energy = float(np.linalg.eigvalsh(H_matrix)[0])
-
-print(f"VQE Computed Ground State : {vqe_energy:.6f} Ha")
-print(f"Exact Diagonalized Energy : {exact_ground_energy:.6f} Ha")
-print(f"Absolute Energy Error     : {abs(vqe_energy - exact_ground_energy):.2e} Ha")
-
-# Verify convergence within chemical accuracy (< 0.0016 Ha ~ 1 kcal/mol)
-assert abs(vqe_energy - exact_ground_energy) < 1.6e-3, "Failed to achieve chemical accuracy!"
-print("\nSuccess: Chemical accuracy achieved!")
+thetas = np.linspace(-0.6, 0.2, 81)
+best = min(thetas, key=energy)
+print(f"best theta = {best:.2f}, energy = {energy(best):.4f} Ha")   # about -0.22 and -1.8573
 ```
 
-### Verified Execution Output
-```text
-VQE Computed Ground State : -1.137306 Ha
-Exact Diagonalized Energy : -1.137306 Ha
-Absolute Energy Error     : 2.14e-07 Ha
-
-Success: Chemical accuracy achieved!
-```
-
----
-
-## ⚡ Evaluating Expectation Values via REST API (`/run`)
-
-The `/run` endpoint natively accepts the `expectation_pauli` parameter:
-
-```bash
-curl -X POST "http://127.0.0.1:8000/run" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "source_type": "json",
-    "nqubits": 2,
-    "circuit": [
-      {"name": "ry", "qubits": [0], "params": [0.0]},
-      {"name": "ry", "qubits": [1], "params": [3.1415926535]},
-      {"name": "cx", "qubits": [0, 1]},
-      {"name": "ry", "qubits": [1], "params": [-0.111]},
-      {"name": "cx", "qubits": [0, 1]},
-      {"name": "ry", "qubits": [0], "params": [0.0]}
-    ],
-    "expectation_pauli": {
-      "ZI": -0.397937,
-      "IZ": 0.397937,
-      "ZZ": -0.011280,
-      "XX": 0.180931
-    }
-  }'
-```
-
-The response includes:
-```json
-{
-  "expectation_value": -0.084933,
-  "nqubits": 2
-}
-```
-
-Adding the constant scalar offset $-1.052373$ yields $-1.137306\text{ Ha}$.
-
----
-
-## 🏗️ Advanced: QVM's Native `VQE` and `QAOA` Modules
-
-QVM contains built-in classes in `src/qvm/vqe.py` and `src/qvm/qaoa.py` with automatic gradient calculation via the parameter-shift rule (`src/qvm/gradient.py`):
-
-```python
-from qvm.vqe import VQE
-from qvm.parameter import Parameter
-
-parameters = [Parameter(f"theta_{index}") for index in range(4)]
-
-def vqe_ansatz(values):
-    return create_ansatz([values[parameter] for parameter in parameters])
-
-vqe = VQE(ansatz_fn=vqe_ansatz, hamiltonian=H, optimizer="cobyla")
-result = vqe.run(
-    parameters=parameters,
-    initial_params=initial_guess,
-    max_iterations=500,
-)
-print(result.optimal_energy + OFFSET)
-```
-
-Next: [REST API Reference](/docs/810_REST_API_Reference).
+**Next:** [Tutorial 6: Your first Pre-Flight](/docs/760_Tutorial_First_PreFlight).

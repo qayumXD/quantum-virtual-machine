@@ -779,6 +779,16 @@ def run(req: RunRequest):
             obs = Hamiltonian.from_dict(req.expectation_pauli)
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Observable error: {e}")
+        # A stale observable from a bigger circuit is an input error, not a simulator crash (was HTTP 500).
+        if obs.num_qubits > logical_nqubits:
+            longest = max(req.expectation_pauli, key=len)
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Observable error: Pauli string '{longest}' covers {obs.num_qubits} qubits but the circuit "
+                    f"has {logical_nqubits}. Shorten it in 'Pauli Observable JSON' or press Auto Z…Z."
+                ),
+            )
 
     if req.enable_zne and obs is None:
         warnings_list.append("ZNE enabled without an expectation_pauli observable; ZNE was skipped.")
@@ -836,7 +846,7 @@ def run(req: RunRequest):
                     f"Full 2^{qc.num_qubits} analytical statevector omitted for MPS (>14 qubits); use shot counts."
                 )
             if req.shots > 0:
-                counts = sim.sample(qc, shots=req.shots, seed=req.seed)
+                counts = _mps_counts_to_measured_order(sim.sample(qc, shots=req.shots, seed=req.seed), qc)
         elif req.engine == "density_matrix":
             dm = DensityMatrixSimulator(max_qubits=max(8, qc.num_qubits))
             rho = dm.simulate_density_matrix(qc, noise_model=noise_model)
@@ -1021,6 +1031,7 @@ def run(req: RunRequest):
             qc.num_qubits,
             logical_nqubits,
             has_explicit_measure=bool(Simulator._extract_measured_qubits(qc)),
+            measured_circuit=qc,
         ),
         openqasm2=openqasm2_out,
         expectation_value=exp_val,
@@ -1091,18 +1102,32 @@ def _marginalize_counts_to_logical(
     n_log: int,
     *,
     has_explicit_measure: bool,
+    measured_circuit: Optional[QuantumCircuit] = None,
 ) -> Optional[Dict[str, int]]:
-    """Project sampled physical-register bitstrings onto the logical register.
+    """Project sampled bitstrings onto the user's register, character ``i`` = bit/qubit ``i``.
 
-    When a circuit has explicit ``measure`` statements, ``sample()`` already emits bitstrings
-    over those measured qubits (in declaration/measurement order). When a routed circuit has
-    no explicit ``measure``, ``sample()`` measures all ``0..n_phys-1`` physical qubits so
-    character ``pq`` corresponds to physical qubit ``pq``; this helper projects each bitstring
-    onto logical qubits ``0..n_log-1`` using ``layout[lq] -> pq``.
+    With explicit ``measure`` statements, samplers emit one character per measured qubit in
+    ascending *physical* qubit order; this helper reorders them into classical-bit order using
+    the circuit's own measure operations. Without measurements, a routed run samples every
+    physical qubit (character ``pq`` = physical qubit ``pq``) and the bitstring is projected onto
+    logical qubits ``0..n_log-1`` via ``layout[lq] -> pq``.
     """
     if not counts:
         return counts
-    if has_explicit_measure or not layout or n_log <= 0:
+    if has_explicit_measure:
+        # Samplers key outcomes by *sorted measured qubit*; after routing (or for c[0] = measure q[1])
+        # that is not classical-bit order. Re-key so character i is classical bit i.
+        order = _classical_bit_order(measured_circuit) if measured_circuit is not None else None
+        if not order or order == list(range(len(order))):
+            return dict(counts)
+        out_bits: Dict[str, int] = {}
+        for bits, cnt in counts.items():
+            if len(bits) != len(order):
+                return dict(counts)
+            key = "".join(bits[i] for i in order)
+            out_bits[key] = out_bits.get(key, 0) + int(cnt)
+        return out_bits
+    if not layout or n_log <= 0:
         return dict(counts)
     if n_phys == n_log and all(int(k) == int(v) for k, v in layout.items()):
         return dict(counts)
@@ -1115,6 +1140,44 @@ def _marginalize_counts_to_logical(
             return dict(counts)
         log_bits = "".join(bits[pq] for pq in ordered_phys)
         out[log_bits] = out.get(log_bits, 0) + int(cnt)
+    return out
+
+
+def _classical_bit_order(qc: QuantumCircuit) -> Optional[List[int]]:
+    """Positions in a sampled key (sorted measured qubits) listed in classical-bit order.
+
+    Returns ``None`` when the qubit -> bit mapping is not one-to-one (a qubit measured into two
+    different bits, or two qubits into one bit), in which case keys are left as sampled.
+    """
+    reg_rank = {name: i for i, name in enumerate(qc.classical_registers)}
+    q_to_bit: Dict[int, Tuple[int, int]] = {}
+    for op in qc.operations:
+        if op["name"] != "measure" or not op.get("target_bit"):
+            continue
+        reg, idx = op["target_bit"][0], int(op["target_bit"][1])
+        bit = (reg_rank.get(reg, len(reg_rank)), idx)
+        for q in op["qubits"]:
+            if q_to_bit.get(int(q), bit) != bit:
+                return None
+            q_to_bit[int(q)] = bit
+    measured = Simulator._extract_measured_qubits(qc)
+    if set(measured) != set(q_to_bit):
+        return None
+    bits = [q_to_bit[q] for q in measured]
+    if len(set(bits)) != len(bits):
+        return None
+    return sorted(range(len(bits)), key=lambda i: bits[i])
+
+
+def _mps_counts_to_measured_order(counts: Dict[str, int], qc: QuantumCircuit) -> Dict[str, int]:
+    """MPS keys list every qubit, highest first; convert to the other samplers' convention
+    (one character per measured qubit, ascending qubit index)."""
+    measured = Simulator._extract_measured_qubits(qc) or list(range(qc.num_qubits))
+    out: Dict[str, int] = {}
+    for bits, cnt in counts.items():
+        q_first = bits[::-1]
+        key = "".join(q_first[q] for q in measured)
+        out[key] = out.get(key, 0) + int(cnt)
     return out
 
 

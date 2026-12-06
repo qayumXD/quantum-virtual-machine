@@ -938,10 +938,20 @@ function openQasmInStudio(code, settings, title) {
   // Tutorials pin their own settings; anything unspecified falls back to the ideal simulator.
   $("cfg-device").value = settings.device || "";
   $("cfg-engine").value = settings.engine || "statevector";
-  if (settings.shots) $("cfg-shots").value = String(settings.shots);
+  // Run every example exactly as written, so the numbers quoted in the docs reproduce:
+  // anything the code block does not set goes back to the Workbench defaults.
+  $("cfg-shots").value = String(settings.shots || 1000);
+  $("cfg-seed").value = "42";
+  $("cfg-routing").value = settings.routing || "risk_fsabre";
+  $("cfg-restore-mapping").checked = false;
+  for (const [id, value] of [["cfg-kappa", "2.0"], ["cfg-staleness", "1.0"]]) {
+    $(id).value = value;
+    $(id).dispatchEvent(new Event("input", { bubbles: true })); // refresh the κ / Δt labels
+  }
   $("cfg-transpile").checked = Boolean(settings.device);
+  $("cfg-pauli").value = settings.observable || ""; // never keep an observable sized for another circuit
+  $("cfg-zne").checked = Boolean(settings.zne);
   if (!settings.device) {
-    $("cfg-zne").checked = false;
     ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
   }
   state.circTab = settings.device ? "physical" : "logical";

@@ -2,72 +2,51 @@
 title: 3 · Grover's search
 group: Tutorials
 order: 30
-status: legacy
-tags: [tutorial, grover, quantum-search, oracle, diffusion-operator, openqasm3]
+summary: Find a marked answer among eight with Grover's algorithm, and see why one iteration too many makes things worse.
 ---
+# Tutorial 3: Grover's search
 
-# Tutorial 3: Grover's Search Algorithm
+Suppose one of eight possible answers is "marked" and the only way to check an answer is to ask an oracle. A classical computer needs four and a half guesses on average. Grover's algorithm makes the marked answer by far the most likely result after just **two** rounds, and you can watch it happen in the Workbench.
 
-Grover's algorithm searches an unsorted database of $N = 2^n$ elements in $O(\sqrt{N})$ query steps, providing a provable quadratic speedup over the best possible classical algorithm ($O(N)$ queries).
+**You will learn to:**
 
-In this tutorial, you will construct, execute, and verify a 3-qubit Grover search circuit targeting the specific marked element $|101\rangle$ ($5$ in decimal) using OpenQASM 3.0 and the Quantum Virtual Machine (QVM).
+1. explain the two building blocks of Grover's algorithm, the oracle and the diffusion step;
+2. watch the probability of the marked answer grow round by round;
+3. see why the number of rounds matters, and that more is not always better;
+4. see what noise does to a deeper circuit.
 
----
+## How it works
 
-## 🎯 Learning Objectives
+![Grover's search: put all eight answers in equal superposition, then repeat oracle and diffusion about (π/4)·√N times before measuring.](diagram:grover-loop)
 
-1. Understand the geometry of Grover's algorithm: state space rotation via reflections.
-2. Implement a phase oracle $U_\omega$ that selectively flips the phase of $|101\rangle$.
-3. Construct the Grover diffusion operator $D$ (inversion about the average).
-4. Calculate the optimal iteration count $R \approx \left\lfloor \frac{\pi}{4}\sqrt{N} \right\rfloor$.
-5. Validate QVM's simulated amplitudes against exact analytical formulas.
+1. **Superposition.** A Hadamard on each of the three qubits gives all $N = 8$ answers the same amplitude, $1/\sqrt{8}$.
+2. **Oracle.** Flips the *sign* of the marked answer's amplitude. Its probability is unchanged, so measuring now would not help yet.
+3. **Diffusion.** Reflects every amplitude about the average. Because the marked amplitude is now negative, it ends up much larger than the rest.
 
----
+Each oracle + diffusion round rotates the state a fixed angle towards the marked answer. After $k$ rounds the chance of measuring it is
 
-## 🔬 Mathematical Theory
+$$P_k = \sin^2((2k+1)\theta), \qquad \sin\theta = \frac{1}{\sqrt{N}}.$$
 
-### 1. Geometric Intuition
-The search space of $N = 8$ items is initialized into an equal superposition:
+## One round
 
-$$|s\rangle = \frac{1}{\sqrt{N}} \sum_{x=0}^{N-1} |x\rangle = H^{\otimes 3}|000\rangle$$
-
-Let $|\omega\rangle = |101\rangle$ be the marked target state, and $|s'\rangle = \frac{1}{\sqrt{N-1}} \sum_{x \neq \omega} |x\rangle$ be the superposition of all non-target states. In the 2D plane spanned by $\{|s'\rangle, |\omega\rangle\}$, the initial state makes an angle $\theta/2$ with $|s'\rangle$ where:
-
-$$\sin\left(\frac{\theta}{2}\right) = \frac{1}{\sqrt{N}} = \frac{1}{\sqrt{8}} \approx 0.3536$$
-
-### 2. The Phase Oracle ($U_\omega$)
-The oracle evaluates the boolean predicate $f(x) \in \{0, 1\}$ and flips the sign of the target item:
-
-$$U_\omega |x\rangle = (-1)^{f(x)} |x\rangle = \begin{cases} -|x\rangle & \text{if } x = |101\rangle \\ +|x\rangle & \text{if } x \neq |101\rangle \end{cases}$$
-
-For the target $|101\rangle = |q_2 q_1 q_0\rangle$ (where $q_0=1, q_1=0, q_2=1$):
-*   Qubit 1 is flipped with an $X$ gate so all controls become $1$ when the state is $|101\rangle$.
-*   A controlled phase flip is enacted using a Toffoli gate ($CCX$) flanked by Hadamards on the target.
-*   Qubit 1 is flipped back with an $X$ gate.
+The marked answer here is **101** (`q[2]`=1, `q[1]`=0, `q[0]`=1). The oracle uses a Toffoli (`ccx`) between two `x` gates on `q[1]`, so it fires exactly on 101.
 
 ```qasm
-// Oracle for |101>
+OPENQASM 3.0;
+qubit[3] q;
+bit[3] c;
+
+// Start in an equal superposition of all 8 states
+h q[0]; h q[1]; h q[2];
+
+// Oracle: flip the sign of |101>
 x q[1];
-h q[1];
-ccx q[0], q[2], q[1];
-h q[1];
+h q[2];
+ccx q[0], q[1], q[2];
+h q[2];
 x q[1];
-```
 
-### 3. The Diffusion Operator ($D$)
-The diffusion operator inverts probability amplitudes about their mean:
-
-$$D = 2|s\rangle\langle s| - I = H^{\otimes n} \left( 2|0\rangle^{\otimes n}\langle 0|^{\otimes n} - I \right) H^{\otimes n}$$
-
-In circuit form for 3 qubits:
-1. Apply $H$ on all qubits.
-2. Apply $X$ on all qubits.
-3. Apply a multi-controlled-$Z$ (realized as $H$ on $q[2]$, $CCX(q[0], q[1], q[2])$, followed by $H$ on $q[2]$).
-4. Apply $X$ on all qubits.
-5. Apply $H$ on all qubits.
-
-```qasm
-// Diffusion Operator
+// Diffusion: reflect every amplitude about the average
 h q[0]; h q[1]; h q[2];
 x q[0]; x q[1]; x q[2];
 h q[2];
@@ -75,104 +54,112 @@ ccx q[0], q[1], q[2];
 h q[2];
 x q[0]; x q[1]; x q[2];
 h q[0]; h q[1]; h q[2];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+c[2] = measure q[2];
 ```
 
-### 4. Optimal Iteration Count
-For $N = 8$:
+After one round, **|101⟩ has 78.1%** and each of the other seven answers has 3.1%. In **Sampled Counts**, 768 of the 1,000 shots find it.
 
-$$R = \left\lfloor \frac{\pi}{4}\sqrt{8} \right\rfloor = \lfloor 2.221 \rfloor = 2 \text{ iterations}$$
+## Two rounds
 
-After $2$ iterations, the probability of measuring the target $|101\rangle$ reaches:
+Repeat the oracle and diffusion once more:
 
-$$P(|101\rangle) \approx 94.5\%$$
+```qasm
+OPENQASM 3.0;
+qubit[3] q;
+bit[3] c;
 
----
+// Start in an equal superposition of all 8 states
+h q[0]; h q[1]; h q[2];
 
-## 💻 Verified Python Implementation
+// Round 1: oracle, then diffusion
+x q[1]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[1];
+h q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2];
+h q[2]; ccx q[0], q[1], q[2]; h q[2];
+x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];
+
+// Round 2: oracle, then diffusion
+x q[1]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[1];
+h q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2];
+h q[2]; ccx q[0], q[1], q[2]; h q[2];
+x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+c[2] = measure q[2];
+```
+
+Now **|101⟩ has 94.5%**, and 944 of 1,000 shots find it.
+
+## Too many rounds
+
+Paste the two "Round" blocks a third time and run again. The marked answer **drops to 33.0%**. Each round rotates the state by the same angle, so after the best number of rounds it rotates *past* the answer. The best choice is about
+
+$$k \approx \frac{\pi}{4}\sqrt{N} \approx 2.2 \text{ for } N = 8,$$
+
+which rounds to two.
+
+| Rounds | Chance of measuring 101 |
+| --- | --- |
+| 0 (just the Hadamards) | 12.5% |
+| 1 | 78.1% |
+| 2 | 94.5% |
+| 3 | 33.0% |
+
+## On a noisy chip
+
+The two-round circuit uses four Toffoli gates, and each one breaks down into several two-qubit gates on real hardware. Run it on `fake_5q_drifting`:
+
+```qasm device=fake_5q_drifting engine=density_matrix
+OPENQASM 3.0;
+qubit[3] q;
+bit[3] c;
+
+h q[0]; h q[1]; h q[2];
+
+x q[1]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[1];
+h q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2];
+h q[2]; ccx q[0], q[1], q[2]; h q[2];
+x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];
+
+x q[1]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[1];
+h q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2];
+h q[2]; ccx q[0], q[1], q[2]; h q[2];
+x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+c[2] = measure q[2];
+```
+
+The marked answer falls from 94.5% to **88.0%**, and **ESP Reliability** shows about **83%**. Deeper circuits give noise more chances to strike, which is why [Pre-Flight checks](/docs/040_PreFlight_Checks) matter.
+
+## Do it in Python
 
 ```python
-import math
-import numpy as np
-from qvm.qasm3_parser import OpenQASM3Parser
+from qvm.ir import QuantumCircuit
 from qvm.simulator import Simulator
+import numpy as np
 
-ORACLE = "x q[1]; h q[1]; ccx q[0], q[2], q[1]; h q[1]; x q[1];"
-DIFFUSER = (
-    "h q[0]; h q[1]; h q[2];"
-    "x q[0]; x q[1]; x q[2];"
-    "h q[2]; ccx q[0], q[1], q[2]; h q[2];"
-    "x q[0]; x q[1]; x q[2];"
-    "h q[0]; h q[1]; h q[2];"
-)
+def grover_round(qc):
+    # Oracle for |101>, then diffusion
+    qc.add_operation("x", [1]); qc.add_operation("h", [2])
+    qc.add_operation("ccx", [0, 1, 2])
+    qc.add_operation("h", [2]); qc.add_operation("x", [1])
+    for q in range(3): qc.add_operation("h", [q])
+    for q in range(3): qc.add_operation("x", [q])
+    qc.add_operation("h", [2]); qc.add_operation("ccx", [0, 1, 2]); qc.add_operation("h", [2])
+    for q in range(3): qc.add_operation("x", [q])
+    for q in range(3): qc.add_operation("h", [q])
 
-N_ITER = int(math.floor(math.pi / 4 * math.sqrt(8)))  # 2 iterations
-
-# Construct the complete OpenQASM 3.0 program
-qasm_source = f"""OPENQASM 3.0;
-include "stdgates.inc";
-qubit[3] q;
-
-// Equal superposition
-h q[0];
-h q[1];
-h q[2];
-
-// Grover Iterations
-{(ORACLE + DIFFUSER) * N_ITER}
-"""
-
-grover_circuit = OpenQASM3Parser().parse(qasm_source)
-state, _ = Simulator().simulate(grover_circuit)
-probs = np.abs(state) ** 2
-
-print("Significant measurement probabilities (P > 0.02):")
-for idx, p in enumerate(probs):
-    if p > 0.02:
-        print(f"|{format(idx, '03b')}>: {p:.4f} ({p*100:.1f}%)")
-
-# Compare against exact analytical Grover formula
-amps = np.full(8, 1.0 / math.sqrt(8))
-for _ in range(N_ITER):
-    amps[5] *= -1                   # Target index 5 is |101>
-    amps = 2 * np.mean(amps) - amps # Inversion about mean
-
-expected_probs = np.abs(amps) ** 2
-assert np.allclose(probs, expected_probs, atol=1e-7), "Simulation diverged from theory!"
-print("\nSuccess: QVM simulation matches the analytical Grover amplification exactly!")
+for rounds in (1, 2, 3):
+    qc = QuantumCircuit(3)
+    for q in range(3): qc.add_operation("h", [q])
+    for _ in range(rounds): grover_round(qc)
+    state, _ = Simulator().simulate(qc)
+    print(rounds, "round(s): P(101) =", round(float(np.abs(state[0b101]) ** 2), 3))
 ```
 
-### Verified Execution Output
-```text
-Significant measurement probabilities (P > 0.02):
-|101>: 0.9453 (94.5%)
-
-Success: QVM simulation matches the analytical Grover amplification exactly!
-```
-
----
-
-## 🌐 Running via QVM CLI & REST API
-
-### Running via CLI
-Save the generated QASM to `grover.qasm`:
-```bash
-qvm grover.qasm --shots 1000 --seed 123
-```
-
-### Running via REST API (`POST /run`)
-```bash
-curl -X POST "http://127.0.0.1:8000/run" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "source_type": "qasm",
-    "qasm": "OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[3] q;\nh q[0]; h q[1]; h q[2];\nx q[1]; h q[1]; ccx q[0], q[2], q[1]; h q[1]; x q[1];\nh q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];\nx q[1]; h q[1]; ccx q[0], q[2], q[1]; h q[1]; x q[1];\nh q[0]; h q[1]; h q[2]; x q[0]; x q[1]; x q[2]; h q[2]; ccx q[0], q[1], q[2]; h q[2]; x q[0]; x q[1]; x q[2]; h q[0]; h q[1]; h q[2];",
-    "shots": 2000,
-    "seed": 42
-  }'
-```
-
-In the response:
-*   `counts["101"]` will be approximately `1890` out of `2000` (~$94.5\%$).
-*   The `histogram_plot` will clearly show one dominant bar at index `5` ($|101\rangle$).
-
-Next tutorial: [Tutorial 4: Quantum Teleportation](/docs/740_Tutorial_Quantum_Teleportation).
+**Next:** [Tutorial 4: Quantum teleportation](/docs/740_Tutorial_Quantum_Teleportation).

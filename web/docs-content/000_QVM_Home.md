@@ -35,7 +35,7 @@ The tabs at the top of the page switch between three modes:
 1. **New to QVM?** Take the five-minute tour in [Getting started](/docs/010_Getting_Started).
 2. **Want to understand every panel?** Read [Studio](/docs/020_Using_Studio), then [Reading your results](/docs/030_Reading_Results).
 3. **Planning a run on real hardware?** Go to [Pre-Flight checks](/docs/040_PreFlight_Checks).
-4. **Learning quantum computing?** The tutorials start with [Circuit basics](/docs/710_Tutorial_Quantum_Circuit_Basics). They are being rewritten for the Workbench, so some still show Python first.
+4. **Learning quantum computing?** Work through the seven tutorials, from [Circuit basics](/docs/710_Tutorial_Quantum_Circuit_Basics) to [Should I use ZNE?](/docs/770_Tutorial_Should_I_Use_ZNE). Each one runs in the Workbench, with a short Python version at the end.
 
 > [!NOTE]
 > The chips you can pick, such as `fake_5q_drifting`, are simulated models with realistic error rates, not real devices. Prices come from the cloud vendors' published pricing formulas; the cost table shows the date the price list was last checked. Treat every price as an estimate.

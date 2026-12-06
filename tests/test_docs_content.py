@@ -97,36 +97,114 @@ def test_diagram_references_exist_and_svgs_are_fresh():
         assert "<script" not in text.lower()
 
 
+def _parse_observable(spec):
+    """Compact fence form 'ZZII:-0.5,IZZI:-0.5' (as parsed by docs-history.js parseRunSettings)."""
+    if not spec:
+        return None
+    out = {}
+    for term in spec.split(","):
+        pauli, _, coeff = term.partition(":")
+        out[pauli] = float(coeff) if coeff else 1.0
+    return out
+
+
 def _qasm_blocks(body):
+    """Yield (code, settings) for every qasm fence, with the settings 'Open in Studio & run' applies."""
     for m in re.finditer(r"```(qasm[^\n]*)\n(.*?)```", body, flags=re.S):
         info, code = m.group(1), m.group(2)
-        settings = {"device": "", "engine": "statevector"}
+        settings = {"device": "", "engine": "statevector", "observable": None, "zne": False, "routing": "risk_fsabre", "shots": 1000}
         for token in info.split()[1:]:
             key, _, value = token.partition("=")
-            if key in ("device", "engine"):
+            if key in ("device", "engine", "routing"):
                 settings[key] = value
             elif key == "shots":
                 settings["shots"] = int(value)
+            elif key == "zne":
+                settings["zne"] = value == "on"
+            elif key == "observable":
+                settings["observable"] = _parse_observable(value)
         yield code, settings
+
+
+def _ui_run(code, settings, **overrides):
+    """POST /run exactly as the Workbench does after 'Open in Studio & run' (openQasmInStudio + buildRunPayload)."""
+    payload = {
+        "source_type": "qasm",
+        "qasm": code,
+        "engine": settings["engine"],
+        "shots": settings["shots"],
+        "seed": 42,
+        "transpile": bool(settings["device"]),
+        "routing": settings["routing"],
+        "restore_mapping": False,
+        "risk_kappa": 2.0,
+        "staleness_hours": 1.0,
+        "device_backend": settings["device"] or None,
+        "noise_depol": 0,
+        "noise_readout": 0,
+        "noise_amp_damp": 0,
+        "noise_phase_damp": 0,
+        "expectation_pauli": settings["observable"],
+        "enable_zne": settings["zne"],
+        "zne_extrapolation": "exponential",
+        "mitigate_readout": True,
+        "neyman_shots": True,
+        "vqa_evals_reference": 1,
+        "include_plots": False,
+    }
+    payload.update(overrides)
+    resp = client.post("/run", json=payload)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _ui_preflight(code, settings, shots=None, **overrides):
+    """POST /preflight exactly as handlePreflight() does (auto drift mode, 25 draws)."""
+    payload = {
+        "source_type": "qasm",
+        "qasm": code,
+        "total_shots": max(10, shots or settings["shots"]),
+        "risk_kappa": 2.0,
+        "staleness_hours": 1.0,
+        "drift_draws": 25,
+        "drift_mode": "auto",
+        "expectation_pauli": settings["observable"],
+        "degraded_edge": None,
+        "degraded_error": None,
+        "degraded_device": None,
+        "vqa_evals_reference": 1,
+        "seed": 42,
+    }
+    payload.update(overrides)
+    resp = client.post("/preflight", json=payload)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _blocks(name):
+    return list(_qasm_blocks((DOCS / name).read_text(encoding="utf-8")))
+
+
+def _text(name):
+    return (DOCS / name).read_text(encoding="utf-8")
+
+
+def _pct(p):
+    return round(p * 100, 1)
+
+
+def _display_counts(data):
+    """Counts as the chart labels them: highest bit first (rightmost = bit 0)."""
+    return {k[::-1]: v for k, v in (data["logical_counts"] or data["counts"]).items()}
 
 
 def test_every_current_qasm_example_runs():
     ran = 0
     for p, _info, body in _current_pages():
         for code, settings in _qasm_blocks(body):
-            payload = {
-                "source_type": "qasm",
-                "qasm": code,
-                "engine": settings["engine"],
-                "device_backend": settings["device"] or None,
-                "transpile": bool(settings["device"]),
-                "shots": settings.get("shots", 100),
-                "include_plots": False,
-            }
-            resp = client.post("/run", json=payload)
-            assert resp.status_code == 200, f"{p.name}: {resp.text[:200]}"
+            _ui_run(code, settings, shots=100, enable_zne=False)
             ran += 1
-    assert ran >= 3
+    assert ran >= 20
 
 
 GETTING_STARTED_BELL = re.search(

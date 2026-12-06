@@ -29,6 +29,8 @@ The chart titled *Quantum State & Measurement Distribution* has two switches.
 
 Outcome labels list the highest-numbered qubit first, so **the rightmost bit is `q[0]`**. A circuit with only `x q[0];` on two qubits gives **|01⟩**: `q[1]` is 0 and `q[0]` is 1. Both chart views use this order, so an outcome keeps its label when you switch between them.
 
+Strictly, **Sampled Counts** report your *classical bits*, with the rightmost character being `c[0]`, because that is what a real device records. When you measure `q[i]` into `c[i]`, as every example in these docs does, the two orders are the same.
+
 ```qasm
 OPENQASM 3.0;
 qubit[2] q;

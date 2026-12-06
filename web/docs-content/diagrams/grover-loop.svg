@@ -1,0 +1,45 @@
+<svg class="doc-diagram-svg" data-diagram="grover-loop" data-source-sha256="4288ab9d16797f770504b07af8a84155c3e78d821b69a820d7978258d4200fb3" style="max-width:1224px" focusable="false"
+ viewBox="0.00 0.00 918.00 83.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(7.2 75.78)">
+<g id="node1" class="node">
+<path fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" d="M162.78,-58.83C162.78,-58.83 12,-58.83 12,-58.83 6,-58.83 0,-52.83 0,-46.83 0,-46.83 0,-21.75 0,-21.75 0,-15.75 6,-9.75 12,-9.75 12,-9.75 162.78,-9.75 162.78,-9.75 168.78,-9.75 174.78,-15.75 174.78,-21.75 174.78,-21.75 174.78,-46.83 174.78,-46.83 174.78,-52.83 168.78,-58.83 162.78,-58.83"/>
+<text xml:space="preserve" text-anchor="middle" x="87.39" y="-39.54" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">H on every qubit</text>
+<text xml:space="preserve" text-anchor="middle" x="87.39" y="-20.04" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">(all 8 answers equal)</text>
+</g>
+<g id="node2" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M351.31,-68.58C351.31,-68.58 211.78,-68.58 211.78,-68.58 205.78,-68.58 199.78,-62.58 199.78,-56.58 199.78,-56.58 199.78,-12 199.78,-12 199.78,-6 205.78,0 211.78,0 211.78,0 351.31,0 351.31,0 357.31,0 363.31,-6 363.31,-12 363.31,-12 363.31,-56.58 363.31,-56.58 363.31,-62.58 357.31,-68.58 351.31,-68.58"/>
+<text xml:space="preserve" text-anchor="middle" x="281.54" y="-49.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Oracle</text>
+<text xml:space="preserve" text-anchor="middle" x="281.54" y="-29.79" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">flip the sign of</text>
+<text xml:space="preserve" text-anchor="middle" x="281.54" y="-10.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">the marked answer</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M175.19,-34.29C180.35,-34.29 185.55,-34.29 190.72,-34.29"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="190.58,-36.74 197.58,-34.29 190.58,-31.84 190.58,-36.74"/>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M716.59,-68.58C716.59,-68.58 549.31,-68.58 549.31,-68.58 543.31,-68.58 537.31,-62.58 537.31,-56.58 537.31,-56.58 537.31,-12 537.31,-12 537.31,-6 543.31,0 549.31,0 549.31,0 716.59,0 716.59,0 722.59,0 728.59,-6 728.59,-12 728.59,-12 728.59,-56.58 728.59,-56.58 728.59,-62.58 722.59,-68.58 716.59,-68.58"/>
+<text xml:space="preserve" text-anchor="middle" x="632.95" y="-49.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Diffusion</text>
+<text xml:space="preserve" text-anchor="middle" x="632.95" y="-29.79" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">reflect every amplitude</text>
+<text xml:space="preserve" text-anchor="middle" x="632.95" y="-10.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">about the average</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M363.58,-34.29C412.57,-34.29 475.5,-34.29 528.1,-34.29"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="527.97,-36.74 534.97,-34.29 527.97,-31.84 527.97,-36.74"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" stroke-dasharray="5,2" d="M536.73,-14.82C532.88,-14.33 529.06,-13.9 525.31,-13.54 458.95,-7.14 441.57,-6.22 375.31,-13.54 374.37,-13.64 373.42,-13.75 372.47,-13.87"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="372.23,-11.43 365.62,-14.8 372.89,-16.28 372.23,-11.43"/>
+<text xml:space="preserve" text-anchor="middle" x="450.31" y="-17.89" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">repeat ≈ (π/4)·√N times</text>
+</g>
+<g id="node4" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M891.62,-68.58C891.62,-68.58 765.59,-68.58 765.59,-68.58 759.59,-68.58 753.59,-62.58 753.59,-56.58 753.59,-56.58 753.59,-12 753.59,-12 753.59,-6 759.59,0 765.59,0 765.59,0 891.62,0 891.62,0 897.62,0 903.62,-6 903.62,-12 903.62,-12 903.62,-56.58 903.62,-56.58 903.62,-62.58 897.62,-68.58 891.62,-68.58"/>
+<text xml:space="preserve" text-anchor="middle" x="828.61" y="-49.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">Measure</text>
+<text xml:space="preserve" text-anchor="middle" x="828.61" y="-29.79" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">marked answer is</text>
+<text xml:space="preserve" text-anchor="middle" x="828.61" y="-10.29" font-family="var(--font-sans)" font-size="15.00" fill="var(--text-primary)">now most likely</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M729.08,-34.29C734.22,-34.29 739.38,-34.29 744.48,-34.29"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="744.19,-36.74 751.19,-34.29 744.19,-31.84 744.19,-36.74"/>
+</g>
+</g>
+</svg>

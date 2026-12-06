@@ -1,0 +1,53 @@
+<svg class="doc-diagram-svg" data-diagram="teleportation-flow" data-source-sha256="6e86becba13938d99639747acaf4e375f453c3b3a49ba399556337ea3d7fd282" style="max-width:1109px" focusable="false"
+ viewBox="0.00 0.00 832.00 132.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(7.2 124.78)">
+<g id="node1" class="node">
+<path fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" d="M132.4,-117.58C132.4,-117.58 55.12,-117.58 55.12,-117.58 49.12,-117.58 43.12,-111.58 43.12,-105.58 43.12,-105.58 43.12,-85 43.12,-85 43.12,-79 49.12,-73 55.12,-73 55.12,-73 132.4,-73 132.4,-73 138.4,-73 144.4,-79 144.4,-85 144.4,-85 144.4,-105.58 144.4,-105.58 144.4,-111.58 138.4,-117.58 132.4,-117.58"/>
+<text xml:space="preserve" text-anchor="middle" x="93.76" y="-99.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Alice&#39;s state</text>
+<text xml:space="preserve" text-anchor="middle" x="93.76" y="-81.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">on q[0]</text>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M354.81,-103.58C354.81,-103.58 255.03,-103.58 255.03,-103.58 249.03,-103.58 243.03,-97.58 243.03,-91.58 243.03,-91.58 243.03,-71 243.03,-71 243.03,-65 249.03,-59 255.03,-59 255.03,-59 354.81,-59 354.81,-59 360.81,-59 366.81,-65 366.81,-71 366.81,-71 366.81,-91.58 366.81,-91.58 366.81,-97.58 360.81,-103.58 354.81,-103.58"/>
+<text xml:space="preserve" text-anchor="middle" x="304.92" y="-85.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Alice measures</text>
+<text xml:space="preserve" text-anchor="middle" x="304.92" y="-67.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">q[0] and q[1]</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M144.86,-91.94C171.59,-90.15 204.91,-87.92 234.13,-85.96"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="234.03,-88.42 240.85,-85.51 233.7,-83.54 234.03,-88.42"/>
+</g>
+<g id="node2" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M175.53,-44.58C175.53,-44.58 12,-44.58 12,-44.58 6,-44.58 0,-38.58 0,-32.58 0,-32.58 0,-12 0,-12 0,-6 6,0 12,0 12,0 175.53,0 175.53,0 181.53,0 187.53,-6 187.53,-12 187.53,-12 187.53,-32.58 187.53,-32.58 187.53,-38.58 181.53,-44.58 175.53,-44.58"/>
+<text xml:space="preserve" text-anchor="middle" x="93.76" y="-26.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Entangled pair</text>
+<text xml:space="preserve" text-anchor="middle" x="93.76" y="-8.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">q[1] (Alice) · q[2] (Bob)</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M175.63,-45.1C195.06,-50.58 215.63,-56.39 234.49,-61.7"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="233.59,-64 240.99,-63.54 234.92,-59.28 233.59,-64"/>
+<text xml:space="preserve" text-anchor="middle" x="215.28" y="-63.16" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">q[1]</text>
+</g>
+<g id="node4" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M651.09,-61.58C651.09,-61.58 494.31,-61.58 494.31,-61.58 488.31,-61.58 482.31,-55.58 482.31,-49.58 482.31,-49.58 482.31,-29 482.31,-29 482.31,-23 488.31,-17 494.31,-17 494.31,-17 651.09,-17 651.09,-17 657.09,-17 663.09,-23 663.09,-29 663.09,-29 663.09,-49.58 663.09,-49.58 663.09,-55.58 657.09,-61.58 651.09,-61.58"/>
+<text xml:space="preserve" text-anchor="middle" x="572.7" y="-43.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Bob applies X and/or Z</text>
+<text xml:space="preserve" text-anchor="middle" x="572.7" y="-25.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">to q[2], as the bits say</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M187.95,-24.83C240.48,-26.33 307.31,-28.37 366.81,-30.54 401.58,-31.81 439.66,-33.38 473.45,-34.85"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="473.03,-37.28 480.13,-35.14 473.25,-32.39 473.03,-37.28"/>
+<text xml:space="preserve" text-anchor="middle" x="304.92" y="-34.89" font-family="var(--font-sans)" font-size="12.00" fill="var(--text-secondary)">q[2]</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="5,2" d="M367.23,-71.6C398.67,-66.63 437.72,-60.46 473.25,-54.85"/>
+<polygon fill="var(--warn)" stroke="var(--warn)" stroke-width="1.2" points="473.39,-57.31 479.92,-53.79 472.63,-52.47 473.39,-57.31"/>
+<text xml:space="preserve" text-anchor="middle" x="424.56" y="-73.23" font-family="var(--font-sans)" font-size="12.00" fill="var(--warn)">2 classical bits</text>
+</g>
+<g id="node5" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M805.87,-61.58C805.87,-61.58 706.09,-61.58 706.09,-61.58 700.09,-61.58 694.09,-55.58 694.09,-49.58 694.09,-49.58 694.09,-29 694.09,-29 694.09,-23 700.09,-17 706.09,-17 706.09,-17 805.87,-17 805.87,-17 811.87,-17 817.87,-23 817.87,-29 817.87,-29 817.87,-49.58 817.87,-49.58 817.87,-55.58 811.87,-61.58 805.87,-61.58"/>
+<text xml:space="preserve" text-anchor="middle" x="755.98" y="-43.24" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">q[2] now holds</text>
+<text xml:space="preserve" text-anchor="middle" x="755.98" y="-25.99" font-family="var(--font-sans)" font-size="14.00" fill="var(--text-primary)">Alice&#39;s state</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.2" d="M663.54,-39.29C670.68,-39.29 677.82,-39.29 684.8,-39.29"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.2" points="684.71,-41.74 691.71,-39.29 684.71,-36.84 684.71,-41.74"/>
+</g>
+</g>
+</svg>

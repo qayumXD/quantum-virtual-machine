@@ -1,0 +1,17 @@
+// VQE: a classical optimiser tunes a quantum circuit to minimise the measured energy.
+digraph vqe_loop {
+  graph [rankdir=LR, bgcolor="transparent", nodesep=0.3, ranksep=0.45, pad=0.1];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=15,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.12,0.07", penwidth=1.2];
+  edge  [color="@muted", fontname="Helvetica", fontsize=12, fontcolor="@muted", arrowsize=0.7, penwidth=1.2];
+
+  opt     [label="Classical optimiser\npicks an angle θ"];
+  circuit [label="Quantum circuit\nprepares a trial state", fillcolor="@accent-soft", color="@accent"];
+  energy  [label="Measure the energy ⟨H⟩\n(Expectation card)"];
+  best    [label="Lowest energy found\n≈ ground state", fillcolor="@good-soft", color="@good"];
+
+  opt -> circuit [label="θ"];
+  circuit -> energy;
+  energy -> opt [label="lower? keep going", style=dashed, constraint=false];
+  energy -> best [label="no further drop"];
+}

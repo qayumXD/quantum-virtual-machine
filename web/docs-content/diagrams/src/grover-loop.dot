@@ -1,0 +1,16 @@
+// Grover's search: one superposition, then repeat oracle + diffusion about (pi/4)·sqrt(N) times.
+digraph grover_loop {
+  graph [rankdir=LR, bgcolor="transparent", nodesep=0.3, ranksep=0.32, pad=0.1];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=15,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.12,0.07", penwidth=1.2];
+  edge  [color="@muted", fontname="Helvetica", fontsize=12, fontcolor="@muted", arrowsize=0.7, penwidth=1.2];
+
+  start   [label="H on every qubit\n(all 8 answers equal)", fillcolor="@accent-soft", color="@accent"];
+  oracle  [label="Oracle\nflip the sign of\nthe marked answer"];
+  diffuse [label="Diffusion\nreflect every amplitude\nabout the average"];
+  measure [label="Measure\nmarked answer is\nnow most likely", fillcolor="@good-soft", color="@good"];
+
+  start -> oracle -> diffuse;
+  diffuse -> oracle [label="repeat ≈ (π/4)·√N times", style=dashed, constraint=false];
+  diffuse -> measure;
+}

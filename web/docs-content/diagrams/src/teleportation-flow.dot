@@ -1,0 +1,19 @@
+// Teleportation: a shared entangled pair plus two classical bits move a qubit's state.
+digraph teleportation_flow {
+  graph [rankdir=LR, bgcolor="transparent", nodesep=0.35, ranksep=0.4, pad=0.1];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=14,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.12,0.07", penwidth=1.2];
+  edge  [color="@muted", fontname="Helvetica", fontsize=12, fontcolor="@muted", arrowsize=0.7, penwidth=1.2];
+
+  psi   [label="Alice's state\non q[0]", fillcolor="@accent-soft", color="@accent"];
+  pair  [label="Entangled pair\nq[1] (Alice) · q[2] (Bob)"];
+  bell  [label="Alice measures\nq[0] and q[1]"];
+  fix   [label="Bob applies X and/or Z\nto q[2], as the bits say"];
+  done  [label="q[2] now holds\nAlice's state", fillcolor="@good-soft", color="@good"];
+
+  psi -> bell;
+  pair -> bell [label="q[1]"];
+  pair -> fix [label="q[2]"];
+  bell -> fix [label="2 classical bits", color="@warn", fontcolor="@warn", style=dashed];
+  fix -> done;
+}

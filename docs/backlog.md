@@ -17,7 +17,7 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | `BL-011` | Low | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py) (`_require_persistence_auth`) | Open |
 | `BL-012` | Low | Numerical Honesty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (`min_recommended_shots_neyman_range`) | Open |
 | `BL-013` | Low | WCAG 2.2 SC 2.3.3 Animation from Interactions | [web/styles/components.css](../web/styles/components.css) (`.pf-spinner`) | **Resolved** (`prefers-reduced-motion` stops the spinner and transitions) |
-| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **In progress** (Docs Phase 1 adds build-time Graphviz SVG diagrams; legacy Mermaid blocks remain as labelled source until their pages are rewritten in Phases 2–3) |
+| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **In progress** (Phases 1–2 replaced every Mermaid block in the guides and all 7 tutorials with build-time Graphviz SVG; 9 legacy blocks remain on 7 Concepts pages until Phase 3 rewrites them) |
 
 ---
 
