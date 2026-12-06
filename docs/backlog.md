@@ -17,6 +17,7 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | `BL-011` | Low | OWASP Top 10 A05:2021 Security Misconfiguration | [api/app.py](../api/app.py) (`_require_persistence_auth`) | Open |
 | `BL-012` | Low | Numerical Honesty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (`min_recommended_shots_neyman_range`) | Open |
 | `BL-013` | Low | WCAG 2.2 SC 2.3.3 Animation from Interactions | [web/styles/components.css](../web/styles/components.css) (`.pf-spinner`) | **Resolved** (`prefers-reduced-motion` stops the spinner and transitions) |
+| `BL-015` | Medium | Scientific Integrity (`AGENTS.md` §3) | [src/qvm/noise.py](../src/qvm/noise.py) (`to_noise_model`), [src/qvm/transpiler.py](../src/qvm/transpiler.py) | Open (simulated chips apply no noise to `ccx`/3-qubit gates and routing does not decompose them: 1 vs 11 Toffolis both give P(111)=94.1% on `fake_5q_drifting`, while ESP drops 91.5%→70.1%; noisy Toffoli-heavy results such as Tutorial 3 are optimistic. Fix: decompose `ccx` into 6 CX + 1q gates before routing when a device is selected; flagged in Tutorial 3) |
 | `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **In progress** (Phases 1–2 replaced every Mermaid block in the guides and all 7 tutorials with build-time Graphviz SVG; 9 legacy blocks remain on 7 Concepts pages until Phase 3 rewrites them) |
 
 ---

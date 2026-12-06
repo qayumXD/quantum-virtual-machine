@@ -136,6 +136,9 @@ c[2] = measure q[2];
 
 The marked answer falls from 94.5% to **88.0%**, and **ESP Reliability** shows about **83%**. Deeper circuits give noise more chances to strike, which is why [Pre-Flight checks](/docs/040_PreFlight_Checks) matter.
 
+> [!WARNING]
+> Treat 88.0% as optimistic. QVM's simulated chips currently run each Toffoli (`ccx`) as one noise-free gate. Real hardware breaks every Toffoli into six CX gates plus single-qubit gates, and each of those adds error. **ESP Reliability** does count the Toffolis, so here its lower figure (about 83%) is the more cautious guide.
+
 ## Do it in Python
 
 ```python
