@@ -1,6 +1,6 @@
 // web/js/app.js — QVM 3-Mode Workbench Controller
 
-import { API_BASE, api, escapeHtml } from "./api.js";
+import { API_BASE, api, escapeHtml, setOnBackendAlive } from "./api.js";
 import { PRESETS, detectSourcePayload, estimateQubitAndGateCounts } from "./presets.js";
 import { computeCircuitMetrics, renderCircuitSvg } from "./circuit-svg.js";
 import { renderTopologySvg } from "./topology-svg.js";
@@ -32,6 +32,9 @@ const state = {
   logs: [],
   runAbort: null,
   preflightAbort: null,
+  backendOnline: false,
+  backendVersion: null,
+  connectInFlight: false,
   sessionSavedUsd: Number(sessionStorage.getItem(SESSION_SAVED_KEY) || "0") || 0,
 };
 
@@ -43,6 +46,23 @@ const REALISTIC_NOISE = { device: "fake_5q_drifting", engine: "density_matrix", 
 function announce(text) {
   const el = $("aria-announcer");
   if (el) el.textContent = text;
+}
+
+function markBackendOnline(version = null) {
+  if (version) state.backendVersion = version;
+  state.backendOnline = true;
+  const coldBanner = $("cold-start-banner");
+  const retryBtn = $("btn-health-retry");
+  if (coldBanner) coldBanner.classList.add("is-hidden");
+  if (retryBtn) retryBtn.classList.add("is-hidden");
+  const healthDot = $("health-dot");
+  const healthText = $("health-text");
+  if (healthDot) healthDot.className = "status-dot";
+  if (healthText) {
+    healthText.textContent = state.backendVersion ? `Online · v${state.backendVersion}` : "Online";
+  }
+  const verPill = $("app-version-pill");
+  if (verPill && state.backendVersion) verPill.textContent = `v${state.backendVersion}`;
 }
 
 function addLog(msg, type = "info") {
@@ -297,7 +317,13 @@ function renderNoiseMode(data) {
   const snap = data._params || {};
   const device = snap.device ?? "";
   const staleness = Number.isFinite(snap.stalenessHours) ? snap.stalenessHours : Number($("cfg-staleness").value);
-  const shown = state.distTab === "counts" ? `${data.counts ? "sampled" : "no"} shots` : "exact";
+  // Dynamic circuits (mid-circuit measurement / feed-forward) report a Monte Carlo run average, not an exact state.
+  const runs = Number(data.probability_trajectories) || 0;
+  const shown =
+    state.distTab === "counts" ? `${data.counts ? "sampled" : "no"} shots` : runs ? `${runs}-run average` : "exact";
+  const runsNote = runs
+    ? ` Probabilities average ${runs} ${noisy ? "noisy " : ""}runs because the circuit measures mid-way.`
+    : "";
   const n = Number(data.logical_nqubits || data.nqubits || 0);
   const targetDevice = pickRealisticNoiseDevice(n);
   const stepBtn = $("btn-noise-step");
@@ -305,19 +331,19 @@ function renderNoiseMode(data) {
   if (noisy) {
     badge.className = "badge badge-warn";
     badge.textContent = `Noisy · ${device || "custom channels"}`;
-    $("noise-step-text").textContent = device
-      ? `Noisy simulation on ${device} (calibration ${staleness.toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
-      : "Noisy simulation with your custom noise channels.";
+    $("noise-step-text").textContent =
+      (device
+        ? `Noisy simulation on ${device} (calibration ${staleness.toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
+        : "Noisy simulation with your custom noise channels.") + runsNote;
     stepBtn.textContent = "Back to ideal";
     stepBtn.disabled = false;
-    stepBtn.title = "Clear noise channels and re-run on the exact ideal statevector";
+    stepBtn.title = "Clear noise channels and re-run the noiseless (ideal) simulation";
   } else {
     badge.className = "badge badge-success";
     badge.textContent = `Ideal · ${shown}`;
     if (targetDevice) {
-      const dynNote = isDynamicCircuit(data) ? " (Monte Carlo trajectories for dynamic control flow)" : "";
       $("noise-step-text").textContent =
-        `Ideal simulation: no hardware noise. See what ${targetDevice} does to this circuit${dynNote}.`;
+        `Ideal simulation: no hardware noise. See what ${targetDevice} does to this circuit.${runsNote}`;
       stepBtn.textContent = "Add realistic noise";
       stepBtn.disabled = false;
       stepBtn.title = `Run on ${targetDevice} with hardware noise and routing`;
@@ -673,8 +699,13 @@ async function handlePreflight() {
     announce(`Pre-flight complete. ${report.summary}`);
   } catch (err) {
     if (err.aborted) {
-      addLog("Pre-Flight check cancelled by user.", "info");
+      addLog("Pre-Flight check cancelled by user (the server stops its sweep too).", "info");
       announce("Pre-flight check cancelled.");
+    } else if (err.status === 429 || err.status === 503) {
+      // Server compute limits (busy slot / time budget) are not circuit errors: no editor banner.
+      $("pf-summary-sub").textContent = `Pre-Flight not completed: ${err.message}`;
+      addLog(`Pre-Flight not completed (HTTP ${err.status}): ${err.message}`, "error");
+      announce(`Pre-flight not completed: ${err.message}`);
     } else {
       showParseError(err);
       addLog(`Pre-Flight failed: ${err.message}`, "error");
@@ -1021,6 +1052,18 @@ async function init() {
     }
   });
 
+  // Self-heal connection badge/banner if any API endpoint succeeds after a /health failure
+  setOnBackendAlive((path, data) => {
+    if (state.connectInFlight && path !== "/health" && path !== "/api/pricing") return;
+    const ver = path === "/health" && data?.version ? data.version : null;
+    const wasOffline = $("health-dot")?.classList.contains("is-error");
+    if (state.backendOnline && !wasOffline && (!ver || state.backendVersion === ver)) return;
+    markBackendOnline(ver);
+    if (wasOffline) {
+      addLog(`Backend connection verified (${path} succeeded).`, "success");
+    }
+  });
+
   // Bootstrap live backend health (with calm cold-start notice if >2s), devices, and docs
   const connectBackend = async () => {
     const t0 = performance.now();
@@ -1028,6 +1071,7 @@ async function init() {
     const coldText = $("cold-start-text");
     const coldDot = $("cold-start-dot");
     const retryBtn = $("btn-health-retry");
+    state.connectInFlight = true;
     retryBtn.classList.add("is-hidden");
     coldDot.className = "status-dot is-pending";
     $("health-dot").className = "status-dot is-pending";
@@ -1044,57 +1088,75 @@ async function init() {
 
     try {
       const h = await api.health();
-      window.clearInterval(slowTimer);
-      coldBanner.classList.add("is-hidden");
-      $("health-dot").className = "status-dot";
-      $("health-text").textContent = `Online · v${h.version || "0.5.1"}`;
-      $("app-version-pill").textContent = `v${h.version || "0.5.1"}`;
+      markBackendOnline(h.version || "0.5.1");
       return true;
     } catch (err) {
+      // Fallback probe avoids false API Offline when /health is cached without CORS or blocked client-side
+      try {
+        await api.pricing({ cache: "no-store" });
+        markBackendOnline();
+        addLog(
+          `Health probe (/health) failed (${err.message}); verified live API via /api/pricing.`,
+          "info"
+        );
+        return true;
+      } catch {
+        state.backendOnline = false;
+        $("health-dot").className = "status-dot is-error";
+        $("health-text").textContent = "API Offline";
+        coldDot.className = "status-dot is-error";
+        coldText.textContent = `Could not reach QVM API (${API_BASE}). Verify the server is running or retry.`;
+        retryBtn.classList.remove("is-hidden");
+        coldBanner.classList.remove("is-hidden");
+        addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
+        return false;
+      }
+    } finally {
+      state.connectInFlight = false;
       window.clearInterval(slowTimer);
-      $("health-dot").className = "status-dot is-error";
-      $("health-text").textContent = "API Offline";
-      coldDot.className = "status-dot is-error";
-      coldText.textContent = `Could not reach QVM API (${API_BASE}). Verify the server is running or retry.`;
-      retryBtn.classList.remove("is-hidden");
-      coldBanner.classList.remove("is-hidden");
-      addLog(`Backend health check failed (${API_BASE}/health): ${err.message}`, "error");
-      return false;
+    }
+  };
+
+  const loadDevices = async () => {
+    try {
+      const devRes = await api.devices();
+      state.devices = devRes.devices || [];
+      renderActiveTopologyGraph();
+    } catch (err) {
+      addLog(`Could not load device catalog: ${err.message}`, "error");
+    }
+  };
+
+  const loadDocs = async () => {
+    try {
+      const docRes = await api.listDocs();
+      state.docs = docRes.docs || [];
+      if ($("docs-count-badge")) $("docs-count-badge").textContent = String(state.docs.length);
+      $("docs-nav-list").innerHTML = state.docs
+        .map(
+          (d) =>
+            `<button type="button" class="doc-nav-item" data-slug="${escapeHtml(d.slug)}">${escapeHtml(d.title)}</button>`
+        )
+        .join("");
+      $("docs-nav-list").querySelectorAll(".doc-nav-item").forEach((btn) => {
+        btn.addEventListener("click", () => openDoc(btn.dataset.slug));
+      });
+    } catch (err) {
+      addLog(`Could not load docs index: ${err.message}`, "error");
     }
   };
 
   $("btn-health-retry")?.addEventListener("click", async () => {
     if (await connectBackend()) {
+      if (!state.devices.length) await loadDevices();
+      if (!state.docs.length) await loadDocs();
       handleRun();
     }
   });
 
   await connectBackend();
-
-  try {
-    const devRes = await api.devices();
-    state.devices = devRes.devices || [];
-    renderActiveTopologyGraph();
-  } catch (err) {
-    addLog(`Could not load device catalog: ${err.message}`, "error");
-  }
-
-  try {
-    const docRes = await api.listDocs();
-    state.docs = docRes.docs || [];
-    if ($("docs-count-badge")) $("docs-count-badge").textContent = String(state.docs.length);
-    $("docs-nav-list").innerHTML = state.docs
-      .map(
-        (d) =>
-          `<button type="button" class="doc-nav-item" data-slug="${escapeHtml(d.slug)}">${escapeHtml(d.title)}</button>`
-      )
-      .join("");
-    $("docs-nav-list").querySelectorAll(".doc-nav-item").forEach((btn) => {
-      btn.addEventListener("click", () => openDoc(btn.dataset.slug));
-    });
-  } catch (err) {
-    addLog(`Could not load docs index: ${err.message}`, "error");
-  }
+  await loadDevices();
+  await loadDocs();
 
   // Run initial Bell State immediately (do not auto-credit Est. QPU Equiv. or history on page load)
   handleRun({ isAutoInit: true });

@@ -251,6 +251,42 @@ class Simulator:
         """Calculates measurement probabilities from a statevector."""
         return np.abs(statevector)**2
 
+    @staticmethod
+    def default_trajectory_count(num_qubits: int) -> int:
+        """Trajectory budget for dynamic circuits: 256 for small registers, shrinking with 2^n (min 8)."""
+        return int(min(256, max(8, (1 << 22) >> max(0, int(num_qubits)))))
+
+    def trajectory_probabilities(
+        self,
+        circuit: QuantumCircuit,
+        trajectories: int,
+        seed: int | None = None,
+        noise_model=None,
+    ) -> np.ndarray:
+        """Monte Carlo estimate of the final-state distribution of a dynamic circuit.
+
+        Mid-circuit measurements and classical feedback make a single run's final state
+        depend on random outcomes, so one statevector is not *the* distribution. Averaging
+        |psi_k|^2 over ``trajectories`` independent runs gives an unbiased estimate of
+        diag(rho_final); with a noise model each run is a stochastic Kraus trajectory.
+        Readout error is not applied (it acts on classical bits, not on rho).
+        """
+        if trajectories <= 0:
+            raise ValueError("trajectories must be a positive integer")
+        rng = np.random.default_rng(seed)
+        noisy = noise_model is not None and noise_model.has_noise()
+        acc = np.zeros(2 ** circuit.num_qubits, dtype=float)
+        for _ in range(int(trajectories)):
+            run_seed = int(rng.integers(0, 2**31 - 1))
+            if noisy:
+                state, _ = self._simulate_with_noise(circuit, noise_model, seed=run_seed)
+            else:
+                state, _ = self.simulate(circuit, seed=run_seed)
+            acc += np.abs(state) ** 2
+        acc /= float(trajectories)
+        total = float(acc.sum())
+        return acc / total if total > 0 else acc
+
     # -----------------------------------------------------------------
     # Expectation values (Phase 2)
     # -----------------------------------------------------------------

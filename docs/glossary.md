@@ -191,3 +191,31 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `api/app.py` (`_is_remote_persistence_enabled`, `_require_persistence_auth`, `/circuits`, `/history`)
 - **Related Terms:** Row-Level Security (RLS), Twelve-Factor Configuration
 - **Reference:** [OWASP API Security Top 10 — Broken Access Control & Improper Error Handling](https://owasp.org/API-Security/)
+
+### 23. Cache-Busting (`Cache-Control: no-store`)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Instructing browsers and intermediary proxies never to store or reuse HTTP responses (`Cache-Control: no-store` server-side and `fetch(..., { cache: "no-store" })` client-side) so live health probes cannot collide with cached non-CORS tab navigations or transient gateway errors (`502`/`503`).
+- **Where in QVM:** `api/app.py` (`health`), `web/js/api.js` (`api.health`, `api.pricing`)
+- **Related Terms:** Cross-Origin Resource Sharing (CORS)
+- **Reference:** [MDN Web Docs — HTTP Caching (`Cache-Control: no-store`)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control#no-store)
+
+### 24. Self-Healing Connectivity State & Fallback Probing
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Treating any verified HTTP response from the backend as authoritative proof of liveness and keeping a lightweight secondary probe (`/api/pricing`) behind `/health` so a single blocked or transiently failing endpoint never leaves the UI stuck in a false offline state.
+- **Where in QVM:** `web/js/api.js` (`setOnBackendAlive`), `web/js/app.js` (`markBackendOnline`, `connectBackend`)
+- **Related Terms:** Cache-Busting (`Cache-Control: no-store`), `AbortController` & In-Flight Request Cancellation
+- **Reference:** [Kubernetes / Web Client Patterns — Liveness Probes & Graceful Degradation](https://web.dev/articles/reliable-http-requests)
+
+### 25. Monte Carlo Trajectory Averaging (Dynamic Circuits)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** When a circuit measures mid-way and branches on the result, each run ends in a different state, so one statevector is not *the* answer. Averaging the probabilities of many independent runs (each a stochastic Kraus trajectory when noise is on) gives an unbiased estimate of the diagonal of the final density matrix; the error shrinks as 1/√runs.
+- **Where in QVM:** `src/qvm/simulator.py` (`Simulator.trajectory_probabilities`, `default_trajectory_count`), `api/app.py` (`/run` dynamic branch, `probability_trajectories`), `web/js/app.js` (`renderNoiseMode` "N-run average" label)
+- **Related Terms:** Logical-Register Marginalization, Kraus Channels, Mid-Circuit Measurement
+- **Reference:** [Dalibard, Castin & Mølmer (1992) — Wave-function approach to dissipative processes, PRL 68, 580](https://doi.org/10.1103/PhysRevLett.68.580)
+
+### 26. Compute Budgets & Cooperative Cancellation (OWASP API4)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Bounding how much CPU one request may consume: validate expensive parameters up front (`422`), allow a fixed number of heavy jobs at once (`429` + `Retry-After`), stop at a wall-clock budget (`503`), and have the worker check a shared cancel flag between units of work so a client that disconnects actually stops the computation.
+- **Where in QVM:** `api/app.py` (`MAX_DM_DRIFT_DRAWS`, `_PREFLIGHT_SLOTS`, `QVM_PREFLIGHT_BUDGET_S`, `_make_preflight_checkpoint`, `_watch_disconnect`), `src/qvm/preflight.py` (`run_preflight_advisor(checkpoint=...)`)
+- **Related Terms:** `AbortController` & In-Flight Request Cancellation, Twelve-Factor Configuration
+- **Reference:** [OWASP API Security Top 10 (2023) — API4: Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/)

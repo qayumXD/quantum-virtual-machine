@@ -1,14 +1,16 @@
 # FastAPI backend for QVM with OpenQASM 3.0, MPS, Density Matrix, Drift Routing, ZNE/REM, and QPU Cost Engine
 
+import asyncio
 import base64
 import hmac
 import io
 import logging
 import os
 import re
+import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 import matplotlib
 
@@ -16,11 +18,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from lark.exceptions import UnexpectedInput
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from qvm.architecture import get_linear_architecture
 from qvm.cost import estimate_circuit_cost, estimate_preflight_cost_analysis, load_pricing_catalog
@@ -52,6 +55,20 @@ except ImportError:
 load_dotenv()
 
 logger = logging.getLogger("qvm.api")
+
+# Pre-Flight compute bounds (OWASP API4:2023 Unrestricted Resource Consumption; Twelve-Factor config).
+MAX_DM_DRIFT_DRAWS = 30
+_PREFLIGHT_SLOTS = threading.BoundedSemaphore(
+    max(1, int(os.environ.get("QVM_PREFLIGHT_MAX_CONCURRENT", "1") or "1"))
+)
+
+
+def _preflight_budget_s() -> float:
+    """Wall-clock budget per Pre-Flight request (seconds), read per request so ops can tune it."""
+    try:
+        return max(1e-6, float(os.environ.get("QVM_PREFLIGHT_BUDGET_S", "180")))
+    except ValueError:
+        return 180.0
 
 QVM_VERSION = "0.5.1"
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -138,6 +155,8 @@ class RunResponse(BaseModel):
     routing_layout: Optional[Dict[int, int]] = None
     esp_estimate: Optional[float] = None
     logical_probabilities: List[float] = []
+    # Set when probabilities are a Monte Carlo average over runs (dynamic circuits), not an exact statevector.
+    probability_trajectories: Optional[int] = None
     help_vs_harm: Optional[dict] = None
     cost_analysis: Optional[dict] = None
     execution_time_ms: float = 0.0
@@ -160,6 +179,16 @@ class PreFlightRequest(BaseModel):
     degraded_device: Optional[str] = Field(None, description="Target device name/id for fault injection; scopes fault to this chip only")
     vqa_evals_reference: int = Field(100, ge=1, le=10_000)
     seed: int = 42
+
+    @model_validator(mode="after")
+    def _cap_exact_dm_drift(self) -> "PreFlightRequest":
+        # Exact 7Q density-matrix draws dominate cost (OWASP API4): bound them before any work starts.
+        if self.drift_mode == "dm" and self.drift_draws > MAX_DM_DRIFT_DRAWS:
+            raise ValueError(
+                f"drift_mode='dm' allows at most {MAX_DM_DRIFT_DRAWS} drift_draws "
+                f"(got {self.drift_draws}); use drift_mode='auto' for more draws."
+            )
+        return self
 
 
 class CircuitSaveRequest(BaseModel):
@@ -236,7 +265,9 @@ def root():
 
 
 @app.get("/health")
-def health():
+def health(response: Response):
+    # Never cache health probes so browsers/proxies cannot reuse stale 502s or non-CORS responses
+    response.headers["Cache-Control"] = "no-store"
     return {
         "status": "ok",
         "version": QVM_VERSION,
@@ -426,8 +457,58 @@ def _raise_parse_http_error(exc: Exception) -> None:
     raise HTTPException(status_code=400, detail=f"Parse error: {exc}")
 
 
+def _make_preflight_checkpoint(budget_s: float, cancel: threading.Event) -> Callable[[], None]:
+    """Abort a Pre-Flight sweep once the client has gone or the wall-clock budget is spent."""
+    deadline = time.monotonic() + budget_s
+
+    def checkpoint() -> None:
+        if cancel.is_set():
+            raise HTTPException(status_code=499, detail="Pre-Flight cancelled: the client disconnected.")
+        if time.monotonic() > deadline:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Pre-Flight exceeded this server's {budget_s:.0f} s compute budget. "
+                    "Turn off Deep 7Q DM Drift or reduce drift draws and retry."
+                ),
+            )
+
+    return checkpoint
+
+
+async def _watch_disconnect(request: Request, cancel: threading.Event, poll_s: float = 0.5) -> None:
+    """Set ``cancel`` when the HTTP client disconnects (e.g. the UI's Cancel aborts its fetch)."""
+    try:
+        while not cancel.is_set():
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            await asyncio.sleep(poll_s)
+    except asyncio.CancelledError:
+        pass
+
+
 @app.post("/preflight")
-def preflight(req: PreFlightRequest):
+async def preflight(req: PreFlightRequest, request: Request):
+    # One heavy sweep per slot; a second concurrent request gets 429 instead of queueing CPU work.
+    if not _PREFLIGHT_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Another Pre-Flight check is still running on this server. Retry in a few seconds.",
+            headers={"Retry-After": "5"},
+        )
+    cancel = threading.Event()
+    watcher = asyncio.create_task(_watch_disconnect(request, cancel))
+    try:
+        checkpoint = _make_preflight_checkpoint(_preflight_budget_s(), cancel)
+        return await run_in_threadpool(_run_preflight, req, checkpoint)
+    finally:
+        cancel.set()
+        watcher.cancel()
+        _PREFLIGHT_SLOTS.release()
+
+
+def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dict[str, Any]:
     t0 = time.perf_counter()
     try:
         qc = _parse_request(req)
@@ -453,6 +534,7 @@ def preflight(req: PreFlightRequest):
             degraded_error=req.degraded_error,
             degraded_device=req.degraded_device,
             seed=req.seed,
+            checkpoint=checkpoint,
         )
         # Attach hardware-accurate multi-vendor QPU cost analysis
         best_row = next(
@@ -492,6 +574,8 @@ def preflight(req: PreFlightRequest):
         )
         report["execution_time_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return report
+    except HTTPException:
+        raise  # budget / cancellation aborts keep their own status codes
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Pre-flight error: {e}")
 
@@ -580,6 +664,7 @@ def run(req: RunRequest):
         counts = None
         noise_summary = noise_model.summary() if noise_model and noise_model.has_noise() else None
         mem: dict = {}
+        probability_trajectories: Optional[int] = None
         is_dynamic = Simulator._is_dynamic(qc)
         pre_meas_qc = qc if is_dynamic else Simulator._strip_terminal_measures(qc)
 
@@ -608,8 +693,13 @@ def run(req: RunRequest):
             sim = Simulator()
             # Run full circuit once if dynamic (captures classical_memory); otherwise evaluate pre-measurement statevector
             if is_dynamic:
-                state, mem = sim.simulate(qc, seed=req.seed)
-                probs = np.abs(state) ** 2
+                # One run's collapsed final state is not the distribution: keep it for classical
+                # memory, but average |psi|^2 over (noisy, when a model is set) trajectories.
+                _, mem = sim.simulate(qc, seed=req.seed)
+                probability_trajectories = Simulator.default_trajectory_count(qc.num_qubits)
+                probs = sim.trajectory_probabilities(
+                    qc, probability_trajectories, seed=req.seed, noise_model=noise_model
+                )
             elif noise_model and noise_model.has_noise() and qc.num_qubits <= 8:
                 dm = DensityMatrixSimulator(max_qubits=8)
                 rho = dm.simulate_density_matrix(qc, noise_model=noise_model)
@@ -786,6 +876,7 @@ def run(req: RunRequest):
         routing_layout=routing_layout,
         esp_estimate=esp_estimate,
         logical_probabilities=_marginalize_to_logical(probs, routing_layout, qc.num_qubits, logical_nqubits),
+        probability_trajectories=probability_trajectories,
         help_vs_harm=help_vs_harm,
         cost_analysis=cost_analysis,
         execution_time_ms=exec_ms,

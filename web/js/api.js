@@ -16,6 +16,12 @@ export function resolveApiBase() {
 
 export const API_BASE = resolveApiBase();
 
+let _onBackendAlive = null;
+
+export function setOnBackendAlive(cb) {
+  _onBackendAlive = typeof cb === "function" ? cb : null;
+}
+
 async function requestJson(path, options = {}) {
   const url = `${API_BASE}${path}`;
   let res;
@@ -55,13 +61,19 @@ async function requestJson(path, options = {}) {
     }
     throw err;
   }
+  if (_onBackendAlive) _onBackendAlive(path, data);
   return data;
 }
 
 export const api = {
-  health: ({ signal } = {}) => requestJson("/health", signal ? { signal } : {}),
+  health: ({ signal } = {}) =>
+    requestJson("/health", { cache: "no-store", ...(signal ? { signal } : {}) }),
   devices: () => requestJson("/api/devices"),
-  pricing: () => requestJson("/api/pricing"),
+  pricing: ({ signal, cache } = {}) =>
+    requestJson("/api/pricing", {
+      ...(cache ? { cache } : {}),
+      ...(signal ? { signal } : {}),
+    }),
   listDocs: () => requestJson("/api/docs"),
   getDoc: (slug) => requestJson(`/api/docs/${encodeURIComponent(slug)}`),
   history: (limit = 30) => requestJson(`/history?limit=${limit}`),

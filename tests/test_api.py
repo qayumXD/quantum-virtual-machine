@@ -14,6 +14,7 @@ client = TestClient(app)
 def test_health():
     resp = client.get("/health")
     assert resp.status_code == 200
+    assert resp.headers.get("cache-control") == "no-store"
     assert resp.json()["status"] == "ok"
 
 
@@ -497,3 +498,111 @@ def test_remote_persistence_fails_closed_and_sanitizes_upstream_errors(monkeypat
     assert r_503.status_code == 503
     assert "Errno" not in r_503.text
     assert "supabase.co" not in r_503.text
+
+
+TELEPORT_QASM3 = """OPENQASM 3.0;
+qubit[3] q;
+bit[2] c;
+h q[0];
+h q[1];
+cx q[1], q[2];
+cx q[0], q[1];
+h q[0];
+c[0] = measure q[0];
+c[1] = measure q[1];
+if (c[1] == 1) { x q[2]; }
+if (c[0] == 1) { z q[2]; }
+"""
+
+FEEDFORWARD_QASM3 = """OPENQASM 3.0;
+qubit[2] q;
+bit[2] c;
+x q[0];
+c[0] = measure q[0];
+if (c[0] == 1) { x q[1]; }
+c[1] = measure q[1];
+"""
+
+
+def test_dynamic_circuit_probabilities_average_trajectories_not_one_run():
+    """Mid-circuit measurement: probabilities are a run average (teleporting |+> -> ~1/8 each), not one collapse."""
+    data = client.post("/run", json={
+        "source_type": "qasm", "qasm": TELEPORT_QASM3, "engine": "statevector",
+        "shots": 0, "seed": 1, "include_plots": False,
+    }).json()
+    runs = data["probability_trajectories"]
+    assert runs == 256
+    lp = data["logical_probabilities"]
+    assert len(lp) == 8
+    assert abs(sum(lp) - 1.0) < 1e-9
+    # 256 runs: each entry ~ 1/8 with std ~0.014; a single collapsed run would put 0.5 on two states.
+    assert max(abs(p - 0.125) for p in lp) < 0.06
+
+
+def test_dynamic_circuit_noise_reaches_probabilities():
+    """R1 regression: a 'Noisy' dynamic run must not plot the noiseless distribution."""
+    base = {"source_type": "qasm", "qasm": FEEDFORWARD_QASM3, "engine": "statevector",
+            "shots": 0, "seed": 7, "include_plots": False}
+    ideal = client.post("/run", json=base).json()
+    noisy = client.post("/run", json={**base, "noise_depol": 0.2}).json()
+    assert ideal["noise_summary"] is None and noisy["noise_summary"] is not None
+    assert ideal["logical_probabilities"][3] == pytest.approx(1.0)
+    assert noisy["probability_trajectories"] == 256
+    assert abs(sum(noisy["logical_probabilities"]) - 1.0) < 1e-9
+    assert noisy["logical_probabilities"][3] < 0.95
+
+
+def test_static_circuit_reports_exact_probabilities_without_trajectories():
+    data = client.post("/run", json={"source_type": "qasm", "qasm": BELL_QASM3, "engine": "statevector",
+                                     "include_plots": False}).json()
+    assert data["probability_trajectories"] is None
+
+
+def test_preflight_rejects_exact_dm_drift_above_cap():
+    """R2 / OWASP API4: drift_mode='dm' is bounded before any work starts."""
+    from api.app import MAX_DM_DRIFT_DRAWS
+
+    resp = client.post("/preflight", json={"qasm": BELL_QASM3, "drift_mode": "dm",
+                                           "drift_draws": MAX_DM_DRIFT_DRAWS + 1})
+    assert resp.status_code == 422
+    assert "drift_draws" in resp.text
+
+
+def test_preflight_returns_429_while_another_check_holds_the_slot():
+    import api.app as app_module
+
+    assert app_module._PREFLIGHT_SLOTS.acquire(blocking=False)
+    try:
+        resp = client.post("/preflight", json={"qasm": BELL_QASM3, "drift_draws": 5})
+    finally:
+        app_module._PREFLIGHT_SLOTS.release()
+    assert resp.status_code == 429
+    assert resp.headers.get("retry-after") == "5"
+    # Slot is free again afterwards
+    assert client.post("/preflight", json={"qasm": BELL_QASM3, "drift_draws": 5}).status_code == 200
+
+
+def test_preflight_stops_at_wall_clock_budget(monkeypatch):
+    monkeypatch.setenv("QVM_PREFLIGHT_BUDGET_S", "0.000001")
+    resp = client.post("/preflight", json={"qasm": BELL_QASM3, "drift_draws": 5})
+    assert resp.status_code == 503
+    assert "compute budget" in resp.json()["detail"]
+    # The slot is released even when the sweep aborts
+    monkeypatch.delenv("QVM_PREFLIGHT_BUDGET_S")
+    assert client.post("/preflight", json={"qasm": BELL_QASM3, "drift_draws": 5}).status_code == 200
+
+
+def test_preflight_checkpoint_aborts_when_client_disconnects():
+    import threading
+
+    from fastapi import HTTPException
+
+    from api.app import _make_preflight_checkpoint
+
+    cancel = threading.Event()
+    checkpoint = _make_preflight_checkpoint(60.0, cancel)
+    checkpoint()  # no-op while connected and within budget
+    cancel.set()
+    with pytest.raises(HTTPException) as info:
+        checkpoint()
+    assert info.value.status_code == 499

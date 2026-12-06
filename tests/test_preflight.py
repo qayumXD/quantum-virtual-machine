@@ -127,3 +127,27 @@ def test_preflight_bootstrap_p5_ci_is_valid_and_reproducible():
         assert lo <= row1["drift_risk_p5"] + 1e-9
         assert row1["drift_risk_p5"] <= hi + 1e-9
         assert row1["drift_risk_p5_ci"] == row2["drift_risk_p5_ci"]
+
+
+def test_preflight_checkpoint_can_abort_the_sweep_early():
+    """The checkpoint hook runs before each topology and drift draw, so a raise stops work promptly."""
+    qc = QuantumCircuit(2)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    calls = {"n": 0}
+
+    class Stop(Exception):
+        pass
+
+    def checkpoint():
+        calls["n"] += 1
+        if calls["n"] > 3:
+            raise Stop()
+
+    try:
+        run_preflight_advisor(qc, drift_draws=30, checkpoint=checkpoint)
+    except Stop:
+        pass
+    else:  # pragma: no cover
+        raise AssertionError("checkpoint raise did not propagate")
+    assert calls["n"] == 4

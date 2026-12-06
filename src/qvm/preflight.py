@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import copy
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -341,6 +341,7 @@ def run_preflight_advisor(
     degraded_error: Optional[float] = None,
     degraded_device: Optional[str] = None,
     seed: int = 42,
+    checkpoint: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
     """Run multi-topology Pre-Flight Viability + Calibration-Drift + ZNE Help-vs-Harm check.
 
@@ -350,6 +351,9 @@ def run_preflight_advisor(
         ESP drift draws for ``n_phys >= 6`` (avoids 90+ heavy 7Q density-matrix runs on hosted CPUs).
       - ``"analytical"``: calibrated analytical ESP drift draws for every topology.
       - ``"dm"``: exact DM drift draws for all ``n_phys <= 7`` topologies.
+
+    ``checkpoint`` is called before each topology and each drift draw; it may raise to abort the
+    run (e.g. a server time budget or a client cancellation) without waiting for the full sweep.
     """
     if drift_mode not in ("auto", "analytical", "dm"):
         raise ValueError(f"Unsupported drift_mode '{drift_mode}'. Expected 'auto', 'analytical', or 'dm'.")
@@ -421,6 +425,8 @@ def run_preflight_advisor(
 
     results: List[Dict[str, Any]] = []
     for dev, fault_injected in devices_with_fault:
+        if checkpoint is not None:
+            checkpoint()
         arch = dev.to_target_architecture()
         nm = dev.to_noise_model()
         n_phys = dev.num_qubits
@@ -485,6 +491,8 @@ def run_preflight_advisor(
         n_draws = max(5, int(drift_draws))
         vals_s, vals_f, vals_r = [], [], []
         for _ in range(n_draws):
+            if checkpoint is not None:
+                checkpoint()
             drifted_nm, drawn_edges = dev.sample_drifted_noise_model(
                 rng, staleness_hours=staleness_hours
             )
