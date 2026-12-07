@@ -80,7 +80,9 @@ _DOC_SLUG_RE = re.compile(r"^[0-9A-Za-z_-]+$")
 
 supabase_url: str = os.environ.get("SUPABASE_URL", "")
 supabase_key: str = os.environ.get("SUPABASE_KEY", "")
-supabase: Client | None = None
+# Optional extra: `Client` is None when supabase is not installed, so keep this annotation lazy
+# (a runtime `Client | None` crashes the import on Python 3.10-3.13).
+supabase: "Optional[Client]" = None
 
 if supabase_url and supabase_key and create_client is not None:
     supabase = create_client(supabase_url, supabase_key)

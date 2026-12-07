@@ -3,10 +3,9 @@ import pytest
 fastapi = pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
-try:
-    from api.app import app
-except Exception as exc:  # pragma: no cover
-    pytest.skip(f"API app import failed: {exc}", allow_module_level=True)
+# Only a missing optional dependency may skip this module; any other import error is a real failure
+# (a blanket skip here once hid every API test in CI).
+from api.app import app  # noqa: E402
 
 client = TestClient(app)
 
