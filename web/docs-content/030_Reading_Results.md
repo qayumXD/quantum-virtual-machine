@@ -89,5 +89,5 @@ Step-through works on circuits of up to 6 qubits and 200 columns, without mid-ci
 ## Other things you may see
 
 - **Classical Memory** (under the chart) - the classical bits after one example run, for example `c=[1,0]` meaning `c[0]=1` and `c[1]=0`.
-- **Zero-Noise Extrapolation (ZNE) Fit** - appears when ZNE is switched on for a noisy run with an observable. It plots the measured value at each amplified noise level, the fitted curve (the same model that produced the mitigated value) extrapolated back to zero noise, and a dashed line at the noise-free value the extrapolation is trying to reach. The caption shows the error before and after mitigation.
+- **Zero-Noise Extrapolation (ZNE) Fit** - appears when ZNE is switched on for a noisy run with an observable. It plots the measured value at each amplified noise level, the fitted curve (the same model that produced the mitigated value) extrapolated back to zero noise, and a dashed line at the noise-free value the extrapolation is trying to reach. The caption says how far the λ = 1 point and the zero-noise estimate are from that noise-free value.
 - **Warnings** - an amber list above the cards, for example when a circuit cannot be exported to OpenQASM 2.

@@ -50,7 +50,7 @@ ZNE helps once $N$ is large enough that its smaller bias outweighs its extra var
 
 $$N^{*} = \frac{(M-1)\,v}{b_{\text{raw}}^2 - b_{\text{ZNE}}^2}.$$
 
-Below $N^{*}$, Pre-Flight says **Skip ZNE: plain shots win**; above it, **Use ZNE** (or **Use readout correction + ZNE** when readout errors matter too). Where possible, QVM measures the biases exactly with the density-matrix engine. The small range shown next to the break-even count shows how it moves if the leftover bias is 25% larger or smaller than estimated.
+Below $N^{*}$, Pre-Flight says **Skip ZNE: plain shots win**; above it, **Use ZNE** (or **Use readout correction + ZNE** when readout errors matter too). Where possible, QVM measures the biases exactly with the density-matrix engine. The small range shown next to the break-even count shows how it moves if the leftover bias is 25% larger or smaller than estimated. The **Shot budget** slider under the panel draws both RMSE curves for any shot count from 50 to 100,000, with the price of one run (see [Pre-Flight checks](/docs/040_PreFlight_Checks)).
 
 ## Rules of thumb
 

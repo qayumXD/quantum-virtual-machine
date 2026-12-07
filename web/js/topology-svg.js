@@ -44,7 +44,8 @@ export function tlsSpikeChance(pSpike, stalenessHours) {
   return Number(pSpike) * Math.min(1, Math.max(0, Number(stalenessHours)));
 }
 
-const pctText = (x) => `${(x * 100).toFixed(1)}%`;
+// Two decimals, so labels match the calibrated rates quoted in the docs (1.85%, not a rounded 1.8%).
+const pctText = (x) => `${(x * 100).toFixed(2)}%`;
 
 function edgeColor(err, isDegraded) {
   if (isDegraded || err >= 0.05) return "var(--bad)";

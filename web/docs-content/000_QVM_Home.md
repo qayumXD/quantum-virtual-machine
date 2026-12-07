@@ -17,7 +17,9 @@ You write a circuit, see its exact answer, add the kind of noise a real chip has
 - **Write and run circuits** in OpenQASM 2, OpenQASM 3 or JSON, and see the result as a probability chart and a circuit diagram.
 - **Compare ideal and noisy results.** Every circuit first runs on a perfect, noiseless simulator; one click adds the noise of a simulated chip so you can see what hardware errors cost you.
 - **See how a circuit fits a chip.** Real chips only connect some qubits to each other, so QVM places your qubits on the chip and adds SWAP gates where needed. You can view the result in your own qubit names (*logical*) or the chip's (*physical*).
-- **Run a Pre-Flight check** to get a GO, CAUTION or BLOCK verdict, advice on whether error mitigation (ZNE) is worth it, and an estimated price on six cloud QPUs.
+- **Run a Pre-Flight check** to get a GO, CAUTION or BLOCK verdict, advice on whether error mitigation (ZNE) is worth it, and an estimated price on six cloud QPUs. Sliders let you age the chip's calibration and change the shot budget without re-running.
+- **Step through a circuit** column by column to watch the amplitudes and each qubit's Bloch vector change.
+- **Share** a circuit as a link, or a Pre-Flight result as a Markdown report.
 - **Learn by doing.** Code examples in these docs have an **Open in Studio & run** button that loads the circuit and runs it for you.
 
 ## The three modes

@@ -416,16 +416,18 @@ def test_coupling_map_labels_follow_the_drift_scrubber():
         """
     )
     # Right after calibration the label is μ; then μ + 2σ√Δt (P0-P1: μ 1.85%, σ 4.05%; P2-P3: μ 0.8%, σ 0.2%).
-    assert out["calibrated"] == out["fresh"][0] == "1.8%"
-    assert out["hour"] == ["10.0%", "1.2%"]
-    assert out["late"] == ["26.2%", "2.0%"]  # Δt = 9 h, so √Δt = 3
+    assert out["calibrated"] == out["fresh"][0] == "1.85%"
+    assert out["hour"] == ["9.95%", "1.20%"]
+    assert out["late"] == ["26.15%", "2.00%"]  # Δt = 9 h, so √Δt = 3
     assert out["spikes"] == ["0", "10", "10"]  # p·min(1, Δt) with p = 10%
-    assert out["title"].startswith("Link P0 to P1, 10.0% two-qubit error after 1.0 h (calibrated 1.8%), 10% chance of a defect spike to 14.0%")
-    # The numbers quoted on the Pre-Flight docs page.
-    assert out["six"] == ["21.7%", "1.8%"]
+    assert out["title"].startswith("Link P0 to P1, 9.95% two-qubit error after 1.0 h (calibrated 1.85%), 10% chance of a defect spike to 14.00%")
+    # The numbers quoted on the Pre-Flight docs page, which match the Routing page's table (1.85% / 9.95%).
+    assert out["six"] == ["21.69%", "1.78%"]
     page = (ROOT / "web" / "docs-content" / "040_PreFlight_Checks.md").read_text()
-    assert "link P0–P1 reads **1.8%** right after calibration, **10.0%** after one hour and **21.7%** after six" in page
-    assert "its well-behaved neighbours only reach 1.8%" in page
+    assert "link P0–P1 reads **1.85%** right after calibration, **9.95%** after one hour and **21.69%** after six" in page
+    assert "its well-behaved neighbours only reach 1.78%" in page
+    routing = (ROOT / "web" / "docs-content" / "400_Transpilation_and_Routing.md").read_text()
+    assert "| Drift-aware, 1 hour old ($\\kappa = 2$, $\\Delta t = 1$) | **9.95%** | 1.2% |" in routing
     assert "it is 0% right after calibration and **10%** from one hour on" in page
 
 

@@ -3,33 +3,37 @@
 A Python quantum computing toolkit that works like a classical toolchain: **install it, point it at a circuit, run it**. QVM ingests quantum programs (OpenQASM 3.0 / 2.0 / JSON / Qiskit / Cirq), transpiles them onto hardware topologies, simulates them exactly, and exports them anywhere else — through one canonical Intermediate Representation.
 
 ```
-QASM 3 ──┐                              ┌──► QVM Statevector / MPS simulation
-QASM 2 ──┤   ┌────────────────┐         ├──► QVM Transpiler (Greedy / SABRE routing)
+QASM 3 ──┐                              ┌──► QVM Statevector / Density-matrix / MPS simulation
+QASM 2 ──┤   ┌────────────────┐         ├──► QVM Transpiler (SABRE · drift-aware Risk-FSABRE …)
 JSON  ───┼──►│    QVM IR      │─────────┼──► Qiskit  (export · Aer backend)
 Qiskit ──┘   │  (the pivot)   │         └──► Cirq     (export · Cirq simulator)
 Cirq  ──────►└────────────────┘
 ```
 
-**v0.4 highlights**
+**Highlights (v0.5.1)**
 
+- **Pre-Flight checks:** test a circuit on simulated drifting chips with plain SABRE and drift-aware Risk-FSABRE routing, judge it by its worst-case (p5) fidelity with bootstrap confidence ranges, and get a GO / CAUTION / BLOCK verdict, ZNE help-vs-harm advice and the price of one run on six cloud QPUs
+- **Error mitigation:** readout correction, arity-stratified unitary-folding ZNE and Neyman shot allocation
+- **Web Workbench:** a zero-build page served by the API at `/web/`, with Studio, Pre-Flight & QPU Cost, and Docs & History modes; 23 docs pages, including 7 tutorials, whose quoted numbers are recomputed by the test suite
 - Installable package (`pip install`) with a `qvm` CLI entry point
 - Strict framework interop: unsupported operations **raise**, they are never silently dropped
 - Full bidirectional gate coverage between QVM ↔ Qiskit ↔ Cirq (22-gate vocabulary)
 - Domain exception hierarchy (`QVMError` root) for reliable error handling
-- In-place O(2^N) statevector kernels, configurable execution budgets, cached QASM3 parser
+
+Behaviour changes since 0.5.1 are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Installation
 
-Requires **Python ≥ 3.9**. The core depends only on `numpy` and `lark`; everything else is opt-in:
+Requires **Python ≥ 3.10**. The core depends only on `numpy` and `lark`; everything else is opt-in:
 
 ```bash
 pip install quantum-virtual-machine              # lean core: parse, transpile, simulate
 pip install "quantum-virtual-machine[qiskit]"    # + Qiskit & Aer interop
 pip install "quantum-virtual-machine[cirq]"      # + Cirq interop
 pip install "quantum-virtual-machine[viz]"       # + matplotlib visualizations
-pip install "quantum-virtual-machine[server]"    # + FastAPI dashboard stack
+pip install "quantum-virtual-machine[server]"    # + FastAPI server and web Workbench
 pip install "quantum-virtual-machine[dev]"       # + pytest and dev tooling
 ```
 
@@ -77,42 +81,27 @@ print((abs(state) ** 2).round(3))
 
 ### Running Locally
 
-You can run QVM as a CLI, a headless Python library, a FastAPI REST server, or a full-stack Next.js web dashboard:
+You can run QVM as a CLI, a headless Python library, or a FastAPI server that also serves the web Workbench:
 
-#### 1. Backend REST Server (FastAPI)
 ```bash
-# Start the API server on port 8000
-python -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --reload
+pip install -e ".[server]"
+# Start the API and the Workbench on port 8000
+PYTHONPATH=src python3 -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --reload
 # Verify health
 curl http://127.0.0.1:8000/health
 ```
 
-#### 2. Web Client Dashboard (Next.js)
-```bash
-cd web
-npm install
-npm run dev
-# Dashboard available at http://localhost:3000
-# Technical documentation available at http://localhost:3000/docs
-```
+Then open **http://127.0.0.1:8000/web/**. The Workbench is plain HTML, CSS and JavaScript modules: there is nothing to build and no `npm` step. Its user guide and tutorials are under **Docs & History**, and the same pages live in [`web/docs-content/`](web/docs-content/).
 
 ---
 
-## Web Dashboard & Visualizations
+## The Workbench
 
-The QVM web application provides an interactive workspace for designing and executing quantum programs:
+The web Workbench has three modes:
 
-1. **Interactive Code Editor**: Write and edit circuits in OpenQASM 3.0, OpenQASM 2.0, or JSON.
-2. **Execution Controls**:
-   * **Engine Selection**: Toggle between `statevector` (exact amplitudes for $N \le 16$) and `mps` (Matrix Product States for low-entanglement circuits up to 24+ qubits).
-   * **Transpilation & Routing**: Enable physical routing on linear topologies using `greedy` or `sabre` algorithms with optional uncomputation mapping restoration.
-   * **Noise Configuration**: Inject depolarizing error, readout bit-flip error, or realistic $T_1/T_2$ amplitude and phase damping.
-   * **Measurement Sampling**: Specify `shots` for projective measurement sampling or `0` for exact analytical statevector probabilities.
-3. **Interpreting Results**:
-   * **Circuit Diagram**: A clean SVG/PNG plot showing the routed gates, barriers, and measurements across physical qubits.
-   * **Probability Histogram**: A bar chart displaying the probabilities of all basis states ($P(x) = |\langle x|\psi\rangle|^2$).
-   * **Measurement Counts**: Sampled outcome frequencies when `shots > 0` (e.g. `{"00": 508, "11": 492}`).
-   * **Classical Memory**: Final binary values recorded in named registers from mid-circuit and terminal measurements.
+1. **Studio:** write a circuit in OpenQASM 3, OpenQASM 2 or JSON, pick an engine (statevector up to 14 qubits, density matrix up to 8, MPS up to 24), one of seven simulated chips and one of five routers, and read the results: exact probabilities or sampled counts, expectation values with optional ZNE, ESP, routing overhead and a logical/physical circuit diagram. **Step through** shows the amplitudes and every qubit's Bloch vector after each column. **Export** gives OpenQASM 2.0, a cURL command, a shareable link or a Pre-Flight report.
+2. **Pre-Flight & QPU Cost:** the verdict card, a table of chips with worst-case fidelities, an interactive coupling map with a calibration-age slider and click-to-inject faults, the ZNE help-vs-harm panel with a shot-budget slider, Router A/B Compare, and the cloud cost table.
+3. **Docs & History:** the user guide, concept pages, seven tutorials with **Open in Studio & run** buttons, and the runs you made in this browser.
 
 ---
 
@@ -142,7 +131,7 @@ Notes:
 - **Multi-controlled gates** (`mcx`, `mcphase`, `mcry`, `mcrz`, `ccz`, ...) are lowered *exactly* into basis gates during import — Grover oracles built with native `mcx` just work.
 - Anything else outside the vocabulary fails loudly with a message listing the supported set (or pass `transpile_foreign=True` to auto-transpile via Qiskit).
 
-Full details: [`docs/guides/INTEROP.md`](https://github.com/qayumXD/quantum-virtual-machine/main/docs/guides/INTEROP.md)
+Full details: [`docs/guides/INTEROP.md`](docs/guides/INTEROP.md)
 
 ---
 
@@ -174,9 +163,10 @@ Validation is eager: malformed arities (`cx` on one qubit), measurements into un
 | Engine | Use case | Notes |
 |---|---|---|
 | `Simulator` (statevector) | Exact amplitudes, N ≲ 12–16 | In-place tensor-stride kernels, full classical memory + label/jump control flow, stochastic Kraus noise trajectories |
-| `MPSSimulator` | Low-entanglement circuits, 20+ qubits | SVD evolution with exact SWAP-routing of long-range gates — see [benchmark](https://github.com/qayumXD/quantum-virtual-machine/main/docs/reports/benchmark_2026-08-24.md): GHZ-24 in 1.6 ms |
+| `DensityMatrixSimulator` | Exact noisy results, N ≤ 8 | Kraus channels applied exactly; used by **Add realistic noise** and Pre-Flight |
+| `MPSSimulator` | Low-entanglement circuits, 20+ qubits | SVD evolution with exact SWAP-routing of long-range gates — see [benchmark](docs/reports/benchmark_2026-08-24.md): GHZ-24 in 1.6 ms |
 
-Noise modeling supports depolarizing, amplitude damping, and phase damping channels plus device profiles (`fake_5q`, `fake_7q`, `ideal`). For a candid assessment of scaling limits beyond this range, see [`docs/production_readiness_analysis.md`](https://github.com/qayumXD/quantum-virtual-machine/main/docs/production_readiness_analysis.md).
+Noise modeling supports depolarizing, amplitude damping, and phase damping channels plus eight simulated chip profiles with per-link error rates, calibration drift and TLS defect spikes (`fake_5q_drifting`, `fake_7q_hetero`, … and `ideal`). For a candid assessment of scaling limits beyond this range, see [`docs/production_readiness_analysis.md`](docs/production_readiness_analysis.md).
 
 ---
 
@@ -186,6 +176,7 @@ Noise modeling supports depolarizing, amplitude damping, and phase damping chann
 pytest                                        # whole unit + interop suite
 pytest tests/test_interop_roundtrip.py -v     # interop guarantees (triple-engine equivalence)
 python -m benchmarks.run_audit --all          # 20-algorithm audit corpus (QASM/Qiskit/Cirq/VQE/QAOA)
+python benchmarks/ablation_noise_routing.py   # noise / routing / mitigation ablation
 ```
 
 ## Tutorials & Practical Use Cases
@@ -200,7 +191,7 @@ QVM includes comprehensive, executable tutorials available as both CI-verified J
 | **4. Quantum Teleportation** | Dynamic circuits in OpenQASM 3: 3-qubit protocol, mid-circuit measurement, and classical conditional corrections. | [`tutorials/02_teleportation.ipynb`](tutorials/02_teleportation.ipynb) | [`docs/tutorials/04_quantum_teleportation.md`](docs/tutorials/04_quantum_teleportation.md) |
 | **5. Variational Quantum Eigensolver** | $\text{H}_2$ ground-state energy in STO-3G, parameterized ansatz, Pauli Hamiltonian expectation values, and classical optimization. | [`tutorials/04_vqe_in_30_lines.ipynb`](tutorials/04_vqe_in_30_lines.ipynb) | [`docs/tutorials/05_variational_quantum_eigensolver.md`](docs/tutorials/05_variational_quantum_eigensolver.md) |
 
-Every notebook is executed by `tests/test_tutorials.py` on every CI run, ensuring that no tutorial code rots.
+Every notebook is executed by `tests/test_tutorials.py` on every CI run, ensuring that no tutorial code rots. The Workbench's own seven tutorials (Docs & History, sources in [`web/docs-content/`](web/docs-content/)) run in the browser, and every number they quote is recomputed by `tests/test_docs_tutorials.py`.
 
 ---
 
@@ -208,7 +199,7 @@ Every notebook is executed by `tests/test_tutorials.py` on every CI run, ensurin
 
 QVM exposes a production-ready FastAPI service for headless simulation, containerized deployments, and web interfaces:
 
-*   **Primary Execution Endpoint**: `POST /run` (accepts OpenQASM 2/3 and JSON; returns state probabilities, sampled counts, base64 circuit and histogram plots, and Pauli expectation values).
+*   **Endpoints**: `POST /run` (parse, route, add noise, simulate, mitigate and price one circuit), `POST /preflight` (the Pre-Flight verdict), `POST /compare-routing` (paired router A/B comparison), `POST /inspect` (step-through snapshots), plus `GET /api/devices`, `/api/pricing` and `/api/docs`.
 *   **Documentation Guides**:
     *   [REST API Reference Guide](docs/guides/API_REFERENCE.md)
     *   [Interactive Web Docs (`/docs`)](web/docs-content/810_REST_API_Reference.md)
@@ -239,22 +230,28 @@ quantum-virtual-machine/
 │   ├── ir.py                 # QuantumCircuit IR + framework converters
 │   ├── parser.py             # QASM 2.0 + JSON ingestion
 │   ├── qasm3_parser.py       # OpenQASM 3.0 (Lark LALR, module-cached)
-│   ├── transpiler.py         # Greedy / SABRE routing
+│   ├── architecture.py       # coupling graphs & drift-adjusted link errors
+│   ├── transpiler.py         # Greedy, SABRE, F-SABRE, Risk-FSABRE, ZNE-aware routing
 │   ├── decomposer.py         # gate decomposition passes
-│   ├── simulator.py          # dense statevector engine
+│   ├── simulator.py          # statevector + density-matrix engines
 │   ├── mps_simulator.py      # tensor-network engine
-│   ├── noise.py              # Kraus channels & noise models
+│   ├── stepper.py            # step-through snapshots (amplitudes, Bloch vectors)
+│   ├── noise.py              # Kraus channels, noise models, simulated chips
+│   ├── mitigation.py         # ZNE folding, Neyman shots, readout correction
+│   ├── preflight.py          # Pre-Flight verdicts and ZNE help-vs-harm
+│   ├── cost.py               # cloud QPU pricing (+ pricing_catalog.json)
 │   ├── observable.py         # Hamiltonians / Pauli expectations
 │   ├── vqe.py / qaoa.py / gradient.py / parameter.py
 │   ├── cli.py                # `qvm` command
 │   ├── exceptions.py         # domain error hierarchy
 │   └── util/export.py        # exporters
-├── api/app.py                # optional FastAPI service
-├── web/                      # optional Next.js dashboard
+├── api/app.py                # optional FastAPI service (also serves /web/)
+├── web/                      # zero-build Workbench + docs-content/ (in-app docs)
+├── benchmarks/               # 20-algorithm audit corpus & noise/routing ablation
 ├── tests/                    # pytest suite (incl. interop + stress)
 └── docs/                     # design docs, guides, readiness analysis
 ```
 
 ## License
 
-MIT — see distribution metadata.
+MIT — see [LICENSE](LICENSE).
