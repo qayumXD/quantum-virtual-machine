@@ -394,12 +394,19 @@ def list_devices():
                     f"{u}-{v}": round(float(arch.edge_errors.get((min(u, v), max(u, v)), 0.01)), 6)
                     for (u, v) in sorted(dev.topology.keys())
                 },
+                # The same drift spread the router uses (0 when a link has no drift data).
                 "edge_error_stds": {
-                    f"{u}-{v}": round(float(dev.edge_error_stds.get((min(u, v), max(u, v)), 0.002)), 6)
+                    f"{u}-{v}": round(float(arch.edge_error_stds.get((min(u, v), max(u, v)), 0.0)), 6)
                     for (u, v) in sorted(dev.topology.keys())
                 },
                 "readout_errors": [round(float(r), 6) for r in dev.readout_errors],
                 "tls_edges": [f"{u}-{v}" for (u, v) in sorted(dev.tls_spike_profiles.keys())],
+                # Two-level-system defects: chance of a spike per hour since calibration (capped at 1 h),
+                # the spiked error, and the calm error otherwise (see DeviceBackend.sample_drifted_noise_model).
+                "tls_profiles": {
+                    f"{u}-{v}": {"p_spike": float(p), "err_spike": float(spike), "err_calm": float(calm)}
+                    for (u, v), (p, spike, calm) in sorted(dev.tls_spike_profiles.items())
+                },
                 "metadata": getattr(dev, "metadata", {}),
             }
         )

@@ -8,8 +8,8 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 
 ### 1. Calibration Drift & Two-Level System (TLS) Spikes
 - **Domain:** Quantum / Numerical
-- **Plain-English Definition:** Slow hardware error-rate wandering over time (`σ√Δt`) combined with sudden localized jumps in two-qubit gate error on specific links caused by atomic-scale defects (TLS).
-- **Where in QVM:** `src/qvm/noise.py` (`DeviceBackend`, `sample_drifted_noise_model`), `src/qvm/preflight.py`
+- **Plain-English Definition:** Slow hardware error-rate wandering over time (`σ√Δt`) combined with sudden localized jumps in two-qubit gate error on specific links caused by atomic-scale defects (TLS). The drift-aware router plans against the pessimistic value `μ + κσ√Δt`, and a TLS link has spiked with chance `p·min(1, Δt)`; the Pre-Flight drift scrubber draws both on the coupling map.
+- **Where in QVM:** `src/qvm/noise.py` (`DeviceBackend`, `sample_drifted_noise_model`), `src/qvm/architecture.py` (`effective_edge_error`), `src/qvm/preflight.py`, `web/js/topology-svg.js` (`effectiveEdgeError`, `tlsSpikeChance`), `api/app.py` (`/api/devices`: `edge_error_stds`, `tls_profiles`)
 - **Related Terms:** Qubit Routing (`SABRE` & `Risk-FSABRE`), Estimated Success Probability (ESP)
 - **Reference:** [IBM Quantum Noise & Calibration Overview](https://quantum.cloud.ibm.com/docs/guides/build-noise-models)
 

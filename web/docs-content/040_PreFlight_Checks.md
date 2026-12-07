@@ -58,7 +58,11 @@ The verdict compares the worst case's *point value* with the 75% and 70% lines. 
 
 **Interactive Hardware Coupling Map** draws the chip selected in Studio's **Device Profile** (or `fake_5q_drifting` as a preview when Studio is set to Ideal). Circles are qubits, lines are the links between them, and badges show where your qubits were placed.
 
-Line colours show each link's two-qubit error rate: green up to 1.5%, amber from 1.5% to 5%, red above 5%.
+Each link's label is its two-qubit error **as the drift-aware router sees it**: the calibrated error $\mu$ plus a safety margin that grows with the time since calibration, $\mu + \kappa\sigma\sqrt{\Delta t}$, where $\sigma$ is how much that link drifts and $\kappa$ is Studio's **Drift Risk κ**. Line colours follow the label: green up to 1.5%, amber from 1.5% to 5%, red above 5%.
+
+**Time since calibration Δt**, under the map, is the same setting as Studio's **Calibration Age**. Drag it to watch the chip age. On `fake_5q_drifting` with κ = 2, link P0–P1 reads **1.8%** right after calibration, **10.0%** after one hour and **21.7%** after six, while its well-behaved neighbours only reach 1.8%.
+
+Dashed links can develop a *TLS defect* (see [Noise and hardware profiles](/docs/600_Noise_and_Hardware_Profiles)). Their **spike** figure is the chance the defect has appeared by now, $p \cdot \min(1, \Delta t)$: on P0–P1 it is 0% right after calibration and **10%** from one hour on. Hover over a link, or Tab to it, for its calibrated error and the size of a spike. Pre-Flight uses the same Δt, so re-run it after moving the slider.
 
 **Click a link to break it on purpose.** This injects a *TLS fault*, a sudden defect that real chips occasionally develop, using the error rate set in Studio's **Fault 2Q Error %** (14% by default). Re-run Pre-Flight to see whether routing can avoid it; the affected chip is marked **FAULT** in the table. Click the link again to clear it.
 

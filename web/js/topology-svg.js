@@ -30,6 +30,22 @@ function getNodeCoords(deviceId, numQubits) {
   return coords;
 }
 
+/**
+ * Risk-adjusted link error after `stalenessHours` without recalibration, as the drift-aware router
+ * sees it: min(0.99, μ + κ·σ·√Δt). Port of TargetArchitecture.effective_edge_error.
+ */
+export function effectiveEdgeError(mu, sigma, kappa, stalenessHours) {
+  const eff = Number(mu) + Number(kappa) * Number(sigma) * Math.sqrt(Math.max(0, Number(stalenessHours)));
+  return Math.min(0.99, Math.max(1e-9, eff));
+}
+
+/** Chance that a TLS link has spiked by `stalenessHours`: p·min(1, Δt) (DeviceBackend.sample_drifted_noise_model). */
+export function tlsSpikeChance(pSpike, stalenessHours) {
+  return Number(pSpike) * Math.min(1, Math.max(0, Number(stalenessHours)));
+}
+
+const pctText = (x) => `${(x * 100).toFixed(1)}%`;
+
 function edgeColor(err, isDegraded) {
   if (isDegraded || err >= 0.05) return "var(--bad)";
   if (err >= 0.015) return "var(--warn)";
@@ -37,7 +53,14 @@ function edgeColor(err, isDegraded) {
 }
 
 export function renderTopologySvg(container, deviceSpec, options = {}) {
-  const { layout = null, degradedEdge = null, degradedError = 0.14, onEdgeClick = null } = options;
+  const {
+    layout = null,
+    degradedEdge = null,
+    degradedError = 0.14,
+    onEdgeClick = null,
+    kappa = 0, // with kappa 0 the labels are the calibrated errors
+    stalenessHours = 0,
+  } = options;
   if (!deviceSpec) {
     container.innerHTML = `<div class="empty-state">Select a hardware device profile to inspect its coupling graph.</div>`;
     return;
@@ -47,7 +70,11 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
   const coords = getNodeCoords(deviceSpec.id || deviceSpec.name, n);
   const edges = deviceSpec.edges || [];
   const edgeErrors = deviceSpec.edge_errors || {};
-  const tlsSet = new Set(deviceSpec.tls_edges || []);
+  const edgeStds = deviceSpec.edge_error_stds || {};
+  const tlsProfiles = deviceSpec.tls_profiles || {};
+  const tlsSet = new Set([...(deviceSpec.tls_edges || []), ...Object.keys(tlsProfiles)]);
+  const dt = Math.max(0, Number(stalenessHours) || 0);
+  const k = Math.max(0, Number(kappa) || 0);
   const physToLog = {};
   if (layout) {
     for (const [l, p] of Object.entries(layout)) {
@@ -66,21 +93,34 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
     const key = `${Math.min(u, v)}-${Math.max(u, v)}`;
     const isDeg = key === degKey;
     const baseErr = edgeErrors[key] ?? 0.01;
-    const shownErr = isDeg ? degradedError : baseErr;
+    const sigma = edgeStds[key] ?? 0;
+    const shownErr = isDeg ? degradedError : effectiveEdgeError(baseErr, sigma, k, dt);
+    const tls = tlsProfiles[key];
+    const spike = tls && !isDeg ? tlsSpikeChance(tls.p_spike, dt) : null;
     const color = edgeColor(shownErr, isDeg);
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
     const isTls = tlsSet.has(key) || isDeg;
 
-    const edgeLabel = `Link P${u} to P${v}, ${(shownErr * 100).toFixed(1)}% two-qubit error${isDeg ? ", injected fault" : ""}. Press Enter to ${isDeg ? "clear the fault" : "inject a fault"}.`;
+    const driftNote = isDeg
+      ? ", injected fault"
+      : sigma > 0 && k > 0 && dt > 0
+        ? ` after ${dt.toFixed(1)} h (calibrated ${pctText(baseErr)})`
+        : "";
+    const spikeNote = spike != null ? `, ${Math.round(spike * 100)}% chance of a defect spike to ${pctText(tls.err_spike)}` : "";
+    const edgeLabel = `Link P${u} to P${v}, ${pctText(shownErr)} two-qubit error${driftNote}${spikeNote}. Press Enter to ${isDeg ? "clear the fault" : "inject a fault"}.`;
     // Keyboard reachable (WCAG 2.1.1): each link is a focusable button inside the graph group.
     svg += `<g class="topo-edge-group" data-edge="${u},${v}"${onEdgeClick ? ` role="button" tabindex="0" aria-label="${escapeHtml(edgeLabel)}"` : ""}>`;
+    svg += `<title>${escapeHtml(edgeLabel.replace(/ Press Enter.*$/, ""))}</title>`;
     svg += `<line class="topo-edge-focus" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="9" stroke-linecap="round" />`;
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${isDeg ? 4.5 : 3}" stroke-dasharray="${isTls ? "6 3" : ""}" />`;
     // Wide invisible hit target for easy clicking
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16" />`;
     svg += `<rect x="${mx - 22}" y="${my - 10}" width="44" height="19" rx="4" fill="var(--bg-surface)" stroke="${color}" stroke-width="1" pointer-events="none" />`;
-    svg += `<text x="${mx}" y="${my + 3}" text-anchor="middle" fill="${color}" font-family="var(--font-mono)" font-size="9.5" font-weight="700" pointer-events="none">${(shownErr * 100).toFixed(1)}%</text>`;
+    svg += `<text x="${mx}" y="${my + 3}" text-anchor="middle" fill="${color}" font-family="var(--font-mono)" font-size="9.5" font-weight="700" pointer-events="none">${pctText(shownErr)}</text>`;
+    if (spike != null) {
+      svg += `<text x="${mx}" y="${my + 20}" text-anchor="middle" fill="var(--bad)" font-family="var(--font-mono)" font-size="8.5" font-weight="700" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3" pointer-events="none">spike ${Math.round(spike * 100)}%</text>`;
+    }
     svg += `</g>`;
   }
 

@@ -351,3 +351,79 @@ def test_preflight_report_matches_snapshot():
     hvh = resp["help_vs_harm"]
     assert f"| With ZNE, Neyman split | {hvh['predicted_zne_neyman_rmse']:.4f} |" in md
     assert "link P0–P1 on `fake_5q_drifting` at 14.0% two-qubit error" in md
+
+
+def _device_specs():
+    from api.app import list_devices
+
+    return {d["id"]: d for d in list_devices()["devices"]}
+
+
+def test_drift_scrubber_matches_the_router_drift_model_on_every_device():
+    """F3: the map's μ + κσ√Δt and spike chance equal effective_edge_error and the drift sampler's rule."""
+    from api.app import _device_registry
+
+    specs = _device_specs()
+    grid = [(k, dt) for k in (0.0, 1.0, 2.0, 3.4) for dt in (0.0, 0.5, 1.0, 4.5, 12.0)]
+    out = run_node(
+        f"""
+        const m = await import("./web/js/topology-svg.js");
+        const specs = {json.dumps(specs)};
+        const grid = {json.dumps(grid)};
+        const res = {{}};
+        for (const [id, s] of Object.entries(specs)) {{
+          res[id] = {{
+            eff: Object.keys(s.edge_errors).map((key) => grid.map(([k, dt]) => m.effectiveEdgeError(s.edge_errors[key], s.edge_error_stds[key], k, dt))),
+            spike: Object.values(s.tls_profiles).map((p) => grid.map(([, dt]) => m.tlsSpikeChance(p.p_spike, dt))),
+          }};
+        }}
+        console.log(JSON.stringify(res));
+        """
+    )
+    reg = _device_registry()
+    for dev_id, spec in specs.items():
+        dev = reg[dev_id]()
+        arch = dev.to_target_architecture()
+        for key, js_row in zip(spec["edge_errors"], out[dev_id]["eff"]):
+            u, v = map(int, key.split("-"))
+            for (k, dt), js in zip(grid, js_row):
+                assert js == pytest.approx(arch.effective_edge_error(u, v, risk_kappa=k, staleness_hours=dt), abs=2e-6)
+        for (edge, (p, _, _)), js_row in zip(sorted(dev.tls_spike_profiles.items()), out[dev_id]["spike"]):
+            assert js_row == pytest.approx([p * min(1.0, dt) for _, dt in grid])
+
+
+def test_coupling_map_labels_follow_the_drift_scrubber():
+    spec = _device_specs()["fake_5q_drifting"]
+    out = run_node(
+        f"""
+        const m = await import("./web/js/topology-svg.js");
+        const spec = {json.dumps(spec)};
+        const draw = (opts) => {{ const c = {{ innerHTML: "", querySelectorAll: () => [] }}; m.renderTopologySvg(c, spec, opts); return c.innerHTML; }};
+        const group = (html, edge) => html.split(`<g class="topo-edge-group" data-edge="${{edge}}"`)[1].split("</g>")[0];
+        const label = (html, edge) => group(html, edge).match(/font-size="9.5" font-weight="700" pointer-events="none">([^<]+)</)[1];
+        const fresh = draw({{ kappa: 2, stalenessHours: 0 }});
+        const hour = draw({{ kappa: 2, stalenessHours: 1 }});
+        const late = draw({{ kappa: 2, stalenessHours: 9 }});
+        const six = draw({{ kappa: 2, stalenessHours: 6 }});
+        const calibrated = draw({{}});
+        console.log(JSON.stringify({{
+          fresh: [label(fresh, "0,1"), label(fresh, "2,3")], hour: [label(hour, "0,1"), label(hour, "2,3")],
+          late: [label(late, "0,1"), label(late, "2,3")], calibrated: label(calibrated, "0,1"),
+          six: [label(six, "0,1"), label(six, "2,3")],
+          spikes: [fresh, hour, late].map((h) => (h.match(/spike (\\d+)%/) || [])[1]),
+          title: (hour.match(/<title>([^<]+)<\\/title>/) || [])[1],
+        }}));
+        """
+    )
+    # Right after calibration the label is μ; then μ + 2σ√Δt (P0-P1: μ 1.85%, σ 4.05%; P2-P3: μ 0.8%, σ 0.2%).
+    assert out["calibrated"] == out["fresh"][0] == "1.8%"
+    assert out["hour"] == ["10.0%", "1.2%"]
+    assert out["late"] == ["26.2%", "2.0%"]  # Δt = 9 h, so √Δt = 3
+    assert out["spikes"] == ["0", "10", "10"]  # p·min(1, Δt) with p = 10%
+    assert out["title"].startswith("Link P0 to P1, 10.0% two-qubit error after 1.0 h (calibrated 1.8%), 10% chance of a defect spike to 14.0%")
+    # The numbers quoted on the Pre-Flight docs page.
+    assert out["six"] == ["21.7%", "1.8%"]
+    page = (ROOT / "web" / "docs-content" / "040_PreFlight_Checks.md").read_text()
+    assert "link P0–P1 reads **1.8%** right after calibration, **10.0%** after one hour and **21.7%** after six" in page
+    assert "its well-behaved neighbours only reach 1.8%" in page
+    assert "it is 0% right after calibration and **10%** from one hour on" in page

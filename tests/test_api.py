@@ -786,3 +786,19 @@ def test_security_headers_and_workbench_csp():
     vercel = json.loads((Path(__file__).resolve().parent.parent / "web" / "vercel.json").read_text())
     sent = {h["key"]: h["value"] for h in vercel["headers"][0]["headers"]}
     assert sent["Content-Security-Policy"] == WORKBENCH_CSP
+
+
+def test_devices_report_the_router_drift_model_and_tls_profiles():
+    """F3: /api/devices returns the drift spread the router uses (no made-up 0.002 default) and TLS profiles."""
+    from api.app import _device_registry
+
+    devices = {d["id"]: d for d in client.get("/api/devices").json()["devices"]}
+    reg = _device_registry()
+    for dev_id, spec in devices.items():
+        arch = reg[dev_id]().to_target_architecture()
+        for key, std in spec["edge_error_stds"].items():
+            u, v = map(int, key.split("-"))
+            assert std == pytest.approx(arch.edge_error_stds[(u, v)], abs=1e-6), (dev_id, key)
+        assert set(spec["tls_profiles"]) == set(spec["tls_edges"])
+    assert set(devices["fake_5q"]["edge_error_stds"].values()) == {0.0}  # no drift data, so no drift
+    assert devices["fake_5q_drifting"]["tls_profiles"] == {"0-1": {"p_spike": 0.1, "err_spike": 0.14, "err_calm": 0.005}}

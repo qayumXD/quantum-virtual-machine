@@ -266,6 +266,8 @@ function renderActiveTopologyGraph() {
     layout,
     degradedEdge: degEdge,
     degradedError: degErr,
+    kappa: Number($("cfg-kappa").value),
+    stalenessHours: Number($("cfg-staleness").value),
     onEdgeClick: (edgeStr) => {
       const cur = $("cfg-degraded-edge").value.trim().replace(/\s+/g, "");
       if (cur === edgeStr) {
@@ -1453,9 +1455,24 @@ async function init() {
     $("val-kappa").textContent = k;
     $("val-staleness").textContent = dt;
     $("adv-summary-tag").textContent = `κ=${k} · Δt=${dt}h`;
+    // The coupling map's drift scrubber is the same setting as Studio's Calibration Age.
+    $("topo-staleness").value = $("cfg-staleness").value;
+    $("topo-staleness-out").textContent = `${dt} h`;
+    $("topo-staleness").setAttribute("aria-valuetext", `${dt} hours since calibration`);
+    $("topo-kappa-tag").textContent = `κ = ${k}`;
   };
-  $("cfg-kappa").addEventListener("input", syncAdvSummary);
-  $("cfg-staleness").addEventListener("input", syncAdvSummary);
+  $("cfg-kappa").addEventListener("input", () => {
+    syncAdvSummary();
+    renderActiveTopologyGraph();
+  });
+  $("cfg-staleness").addEventListener("input", () => {
+    syncAdvSummary();
+    renderActiveTopologyGraph();
+  });
+  $("topo-staleness").addEventListener("input", () => {
+    $("cfg-staleness").value = $("topo-staleness").value;
+    $("cfg-staleness").dispatchEvent(new Event("input", { bubbles: true }));
+  });
   $("cfg-device").addEventListener("change", renderActiveTopologyGraph);
   $("cfg-degraded-edge").addEventListener("input", renderActiveTopologyGraph);
   $("cfg-degraded-err").addEventListener("input", renderActiveTopologyGraph);

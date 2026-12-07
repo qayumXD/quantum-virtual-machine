@@ -635,6 +635,36 @@
   margin-top: 8px;
 }
 
+/* Drift scrubber under the coupling map */
+.drift-scrubber {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.drift-scrubber-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.drift-scrubber-head label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.drift-scrubber output {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.drift-scrubber .input-range {
+  margin: 6px 0 2px;
+}
+
 /* Shot budget explorer (Pre-Flight Help-vs-Harm) */
 .shot-explorer {
   margin-top: 14px;

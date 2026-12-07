@@ -44,7 +44,7 @@ Error rates are measured during calibration and then wander until the next one. 
 
 That is why the *average* error of a link can look harmless while its *worst case* is not, and why Pre-Flight judges circuits by their 5th-percentile (worst-case) fidelity. [Routing and SWAPs](/docs/400_Transpilation_and_Routing) shows how Risk-FSABRE uses $\sigma$ to steer away from such links.
 
-You can also add a defect yourself: click a link on the coupling map in Pre-Flight mode (see [Pre-Flight checks](/docs/040_PreFlight_Checks)).
+To see both effects at once, drag **Time since calibration Δt** under the coupling map in Pre-Flight mode: link labels grow by $\kappa\sigma\sqrt{\Delta t}$ and defect-prone links show their spike chance. You can also add a defect yourself by clicking a link (see [Pre-Flight checks](/docs/040_PreFlight_Checks)).
 
 ## ESP: a quick reliability estimate
 

@@ -16,7 +16,7 @@ Base URL when running locally: `http://127.0.0.1:8000`. Requests and responses a
 | --- | --- | --- |
 | GET | `/` | Version and a list of endpoints |
 | GET | `/health` | `{"status": "ok", "version": …}`; never cached |
-| GET | `/api/devices` | The simulated chips: links, error rates, drift and readout data |
+| GET | `/api/devices` | The simulated chips: links, error rates, drift spread per link (`edge_error_stds`), defect-prone links (`tls_profiles`: spike chance per hour, spiked and calm error) and readout errors |
 | GET | `/api/pricing` | The cloud QPU price list and its *verified* date |
 | GET | `/api/docs` | The docs index: title, group, order and summary of every page |
 | GET | `/api/docs/{slug}` | One docs page as Markdown |

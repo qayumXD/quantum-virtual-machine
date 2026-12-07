@@ -5,6 +5,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 ## Unreleased
 
 ### Changed
+- **`/api/devices` `edge_error_stds` are the router's values.** Links without drift data report 0, not a made-up 0.002 (this affected `fake_5q` and `fake_7q`). New field `tls_profiles` gives each defect-prone link's spike chance and error levels.
 - **OpenQASM 3 `for` ranges include the end value** (BL-016). `for i in [a:b]` now runs for *a, a+1, …, b*, as the OpenQASM 3 specification requires. Up to 0.5.1, QVM left out *b*, so a loop written `[0:4]` ran 4 times and now runs 5. To keep the old repeat count, write `[0:3]`.
 - **Toffoli gates are decomposed before routing and before noisy simulation** (BL-015). On a chip, each `ccx` becomes six CX gates plus single-qubit gates, so it now picks up the chip's noise. Noisy results for Toffoli-heavy circuits are lower, and realistic. Ideal runs are unchanged.
 - **`/run` `logical_counts` are keyed by classical bit** (character *i* = `c[i]`) for every engine. Routed circuits and `c[0] = measure q[1]`-style measurements were previously keyed by sorted physical qubit, and MPS counts were highest-qubit-first.
@@ -12,6 +13,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 - **An observable longer than the circuit returns HTTP 400** with a clear message, instead of 500.
 
 ### Added
+- **Drift scrubber** under the Pre-Flight coupling map: link labels show μ + κσ√Δt and TLS links their spike chance; it shares Δt with Studio's Calibration Age.
 - **Share link** and **Pre-Flight report** tabs in Export: a `#s=` link carries the circuit and Studio settings (compressed, validated on load, never sent to a server); the report is Markdown with a .json twin.
 - Pre-Flight **Shot budget** slider: expected error with and without ZNE, and the price of one run, at any shot count from 50 to 100,000. `help_vs_harm` now returns `single_shot_variance`, `eff_var_mult_eq` and `eff_var_mult_neyman`.
 - `POST /run` `zne_details` now includes `fit_model`, `fit_params` and `ideal_value`; the Workbench ZNE chart draws the fitted curve and the noise-free value.
