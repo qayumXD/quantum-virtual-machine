@@ -676,3 +676,25 @@ def test_observable_larger_than_circuit_is_a_clear_400():
     resp = client.post("/run", json={"source_type": "qasm", "qasm": one_qubit, "expectation_pauli": {"ZZ": 1.0}, "include_plots": False})
     assert resp.status_code == 400
     assert "covers 2 qubits but the circuit has 1" in resp.json()["detail"]
+
+
+def test_toffoli_gates_pick_up_chip_noise():
+    """BL-015: a Toffoli used to run noise-free on simulated chips (1 and 11 gave the same result)."""
+    def run(n_ccx, **extra):
+        qasm = "OPENQASM 3.0;\nqubit[3] q;\nx q[0];\nx q[1];\n" + "ccx q[0], q[1], q[2];\n" * n_ccx
+        payload = {"source_type": "qasm", "qasm": qasm, "engine": "density_matrix", "shots": 0, "include_plots": False}
+        payload.update(extra)
+        resp = client.post("/run", json=payload)
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    chip = {"device_backend": "fake_5q_drifting", "transpile": True, "routing": "risk_fsabre"}
+    one, eleven = run(1, **chip), run(11, **chip)
+    assert all(op["name"] != "ccx" for op in eleven["transpiled_operations"])
+    assert [op["name"] for op in eleven["transpiled_operations"]].count("cx") == 66
+    assert eleven["logical_probabilities"][7] < one["logical_probabilities"][7] - 0.1
+    # Manual noise channels without routing must not skip Toffolis either.
+    m1, m11 = run(1, noise_depol=0.02), run(11, noise_depol=0.02)
+    assert m11["logical_probabilities"][7] < m1["logical_probabilities"][7] - 0.05
+    # Ideal runs keep the exact answer.
+    assert run(11)["logical_probabilities"][7] == pytest.approx(1.0)

@@ -33,6 +33,7 @@ from qvm.mps_simulator import MPSSimulator
 from qvm.noise import DeviceBackend, NoiseChannel, NoiseModel
 from qvm.observable import Hamiltonian
 from qvm.parser import OpenQASM2Parser, QASMParser
+from qvm.decomposer import decompose_three_qubit_gates
 from qvm.ir import QuantumCircuit
 from qvm.preflight import (
     _apply_degraded_override,
@@ -822,6 +823,11 @@ def run(req: RunRequest):
             routing_layout = transpiler.last_final_layout
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Transpilation error: {e}")
+
+    # Noise models only attach errors to 1- and 2-qubit gates; a Toffoli left whole would run
+    # noise-free. Routed circuits are already decomposed by the transpiler (BL-015).
+    if noise_model is not None and noise_model.has_noise():
+        qc = decompose_three_qubit_gates(qc)
 
     # Simulation
     try:

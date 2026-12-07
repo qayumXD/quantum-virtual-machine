@@ -110,7 +110,7 @@ which rounds to two.
 
 ## On a noisy chip
 
-The two-round circuit uses four Toffoli gates, and each one breaks down into several two-qubit gates on real hardware. Run it on `fake_5q_drifting`:
+Real chips cannot run a three-qubit gate directly. Before running on a chip, QVM breaks each Toffoli into **six CX gates** plus single-qubit gates, exactly as hardware compilers do, so the two-round circuit becomes 24 CX gates. Run it on `fake_5q_drifting`:
 
 ```qasm device=fake_5q_drifting engine=density_matrix
 OPENQASM 3.0;
@@ -134,10 +134,7 @@ c[1] = measure q[1];
 c[2] = measure q[2];
 ```
 
-The marked answer falls from 94.5% to **88.0%**, and **ESP Reliability** shows about **83%**. Deeper circuits give noise more chances to strike, which is why [Pre-Flight checks](/docs/040_PreFlight_Checks) matter.
-
-> [!WARNING]
-> Treat 88.0% as optimistic. QVM's simulated chips currently run each Toffoli (`ccx`) as one noise-free gate. Real hardware breaks every Toffoli into six CX gates plus single-qubit gates, and each of those adds error. **ESP Reliability** does count the Toffolis, so here its lower figure (about 83%) is the more cautious guide.
+The marked answer falls from 94.5% to **74.9%**, and **ESP Reliability** shows about **75%**. Switch the **Circuit Diagram** to **Physical (Routed)** to see all 24 CX gates. Deeper circuits give noise more chances to strike, which is why [Pre-Flight checks](/docs/040_PreFlight_Checks) matter.
 
 ## Do it in Python
 

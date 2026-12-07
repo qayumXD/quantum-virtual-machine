@@ -62,3 +62,32 @@ def test_full_circuit_decomposition():
     assert "h" in op_names
     assert "cx" in op_names
     assert "rz" in op_names
+
+
+def test_decompose_three_qubit_gates_is_exact_and_keeps_conditions():
+    import numpy as np
+
+    from qvm.decomposer import decompose_three_qubit_gates
+    from qvm.ir import QuantumCircuit
+    from qvm.simulator import Simulator
+
+    rng = np.random.default_rng(7)
+    qc = QuantumCircuit(3)
+    for q in range(3):
+        qc.add_operation("ry", [q], [float(rng.uniform(0, 3))])
+    qc.add_operation("ccx", [2, 0, 1])
+    qc.add_operation("mcx", [0, 1, 2])
+    out = decompose_three_qubit_gates(qc)
+    assert max(len(op["qubits"]) for op in out.operations) == 2
+    a, _ = Simulator().simulate(qc)
+    b, _ = Simulator().simulate(out)
+    assert abs(np.vdot(a, b)) ** 2 == pytest.approx(1.0)
+
+    cond = QuantumCircuit(3)
+    cond.add_classical_register("c", 1)
+    cond.add_operation("ccx", [0, 1, 2], condition={"register": "c", "index": 0, "value": 1})
+    sub = decompose_three_qubit_gates(cond).operations
+    assert len(sub) == 15 and all(op["condition"] == {"register": "c", "index": 0, "value": 1} for op in sub)
+    plain = QuantumCircuit(2)
+    plain.add_operation("cx", [0, 1])
+    assert decompose_three_qubit_gates(plain) is plain

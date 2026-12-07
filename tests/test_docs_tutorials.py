@@ -80,8 +80,11 @@ def test_tutorial_3_grover():
     d = _ui_run(three, settings)
     assert _pct(d["logical_probabilities"][5]) == 33.0 and "**drops to 33.0%**" in text
     d = _ui_run(*noisy)
-    assert _pct(d["logical_probabilities"][5]) == 88.0 and "**88.0%**" in text
-    assert round(d["esp_estimate"] * 100) == 83 and "about **83%**" in text
+    assert _pct(d["logical_probabilities"][5]) == 74.9 and "**74.9%**" in text
+    assert abs(d["esp_estimate"] * 100 - 75) < 1 and "about **75%**" in text
+    # BL-015: every Toffoli is broken into six CX gates before it meets the chip's noise.
+    names = [op["name"] for op in d["transpiled_operations"]]
+    assert "ccx" not in names and names.count("cx") == 24 and "24 CX gates" in text
     theta = np.arcsin(1 / np.sqrt(8))
     assert [round(np.sin((2 * k + 1) * theta) ** 2 * 100, 1) for k in range(4)] == [12.5, 78.1, 94.5, 33.0]
 

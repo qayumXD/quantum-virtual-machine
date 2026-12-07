@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Tuple
 
 from qvm.ir import QuantumCircuit
 from qvm.architecture import TargetArchitecture, get_linear_architecture
+from qvm.decomposer import decompose_three_qubit_gates
 from qvm.parser import QASMParser
 
 
@@ -60,6 +61,9 @@ class Transpiler:
     def transpile(self, logical_circuit: QuantumCircuit) -> QuantumCircuit:
         if logical_circuit.num_qubits > self.architecture.num_qubits:
             raise ValueError("Logical circuit has more qubits than the target architecture.")
+        # Couplers only connect pairs: break Toffolis / multi-controlled macros into 1- and
+        # 2-qubit gates first, so routing places every gate on a real link (BL-015).
+        logical_circuit = decompose_three_qubit_gates(logical_circuit)
         if self.strategy == "sabre":
             phys_qc = self._transpile_sabre(logical_circuit)
         elif self.strategy in ("fsabre", "risk_fsabre"):

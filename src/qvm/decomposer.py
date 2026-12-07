@@ -11,6 +11,31 @@ from qvm import synthesis
 
 # Multi-controlled macros lowered via qvm.synthesis
 _MACROS = {"mcx", "mcz", "mcp", "mcry", "mcrz", "mcrx"}
+_TOFFOLI = {"ccx", "toffoli"}
+
+
+def decompose_three_qubit_gates(circuit: QuantumCircuit) -> QuantumCircuit:
+    """Return ``circuit`` with every gate acting on at most two qubits.
+
+    Hardware only runs one- and two-qubit gates, and QVM's device noise models only attach
+    errors to those. Multi-controlled macros are lowered via :meth:`QuantumCircuit.lowered`,
+    then each Toffoli (``ccx``/``toffoli``) becomes the standard exact 6-CX + single-qubit
+    network (equal to CCX up to a global phase). Classical conditions are copied onto every
+    generated gate. Returns the input unchanged when it has no Toffoli or macro gates.
+    """
+    lowered = circuit.lowered()
+    if not any(op["name"] in _TOFFOLI for op in lowered.operations):
+        return lowered
+    out = QuantumCircuit(lowered.num_qubits)
+    out.classical_registers = dict(lowered.classical_registers)
+    toffoli = Decomposer(set())
+    for op in lowered.operations:
+        if op["name"] in _TOFFOLI:
+            for sub in toffoli._decompose_toffoli(op):
+                out.operations.append({**dict(op), **sub, "target_bit": None})
+        else:
+            out.operations.append(dict(op))
+    return out
 
 class Decomposer:
     """
