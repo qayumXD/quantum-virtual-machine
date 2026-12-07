@@ -104,8 +104,18 @@ def _require_persistence_auth(authorization: Optional[str]) -> None:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer authentication token.")
     provided = authorization[len("Bearer ") :].strip()
-    if not hmac.compare_digest(provided, expected):
+    # Compare bytes: hmac.compare_digest raises TypeError on non-ASCII str (was an HTTP 500, BL-011).
+    if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Invalid authentication token.")
+
+
+def _has_persistence_auth(authorization: Optional[str]) -> bool:
+    """Non-raising form of :func:`_require_persistence_auth`, for optional writes such as run logging."""
+    try:
+        _require_persistence_auth(authorization)
+    except HTTPException:
+        return False
+    return True
 
 
 class RunRequest(BaseModel):
@@ -741,7 +751,7 @@ def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dic
 
 
 @app.post("/run", response_model=RunResponse)
-def run(req: RunRequest):
+def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
     t0 = time.perf_counter()
     warnings_list: List[str] = []
 
@@ -1059,7 +1069,9 @@ def run(req: RunRequest):
         warnings=warnings_list,
     )
 
-    if supabase is not None and _is_remote_persistence_enabled():
+    # Only authenticated runs are written to the shared store (BL-007, OWASP A01): anonymous
+    # callers still get their results but cannot fill or poison /history for everyone else.
+    if supabase is not None and _is_remote_persistence_enabled() and _has_persistence_auth(authorization):
         try:
             run_data = {
                 "circuit_qasm": req.qasm if req.source_type == "qasm" else "json",

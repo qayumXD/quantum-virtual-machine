@@ -697,3 +697,61 @@ def test_toffoli_gates_pick_up_chip_noise():
     assert m11["logical_probabilities"][7] < m1["logical_probabilities"][7] - 0.05
     # Ideal runs keep the exact answer.
     assert run(11)["logical_probabilities"][7] == pytest.approx(1.0)
+
+
+class _RecordingSupabase:
+    """Minimal stand-in for the Supabase client that records inserts."""
+
+    def __init__(self):
+        self.inserts = []
+        self._table = None
+
+    def table(self, name):
+        self._table = name
+        return self
+
+    def insert(self, row):
+        self.inserts.append(self._table)
+        return self
+
+    def select(self, *a, **k):
+        return self
+
+    def order(self, *a, **k):
+        return self
+
+    def limit(self, *a, **k):
+        return self
+
+    def execute(self):
+        class _Res:
+            data = []
+
+        return _Res()
+
+
+def test_run_persists_only_authenticated_calls(monkeypatch):
+    """BL-007: anonymous /run must not write to the shared simulation_runs table."""
+    import api.app as app_module
+
+    fake = _RecordingSupabase()
+    monkeypatch.setattr(app_module, "supabase", fake)
+    monkeypatch.setenv("QVM_ENABLE_REMOTE_PERSISTENCE", "1")
+    monkeypatch.setenv("QVM_API_TOKEN", "s3cret-token")
+    body = {"source_type": "qasm", "qasm": "OPENQASM 3.0;\nqubit[1] q;\nh q[0];\n", "include_plots": False}
+    assert client.post("/run", json=body).status_code == 200
+    assert client.post("/run", json=body, headers={"Authorization": "Bearer wrong"}).status_code == 200
+    assert fake.inserts == []
+    assert client.post("/run", json=body, headers={"Authorization": "Bearer s3cret-token"}).status_code == 200
+    assert fake.inserts == ["simulation_runs"]
+
+
+def test_non_ascii_bearer_token_is_401_not_500(monkeypatch):
+    """BL-011: hmac.compare_digest on non-ASCII str raised TypeError (HTTP 500)."""
+    import api.app as app_module
+
+    monkeypatch.setattr(app_module, "supabase", _RecordingSupabase())
+    monkeypatch.setenv("QVM_ENABLE_REMOTE_PERSISTENCE", "1")
+    monkeypatch.setenv("QVM_API_TOKEN", "s3cret-token")
+    resp = client.get("/history", headers={"Authorization": "Bearer café".encode("latin-1")})
+    assert resp.status_code == 401

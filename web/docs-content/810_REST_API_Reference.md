@@ -142,4 +142,4 @@ It also has a `paired` block (per-draw `diffs`, `b_wins`, `a_wins`, `p5_diff_ci`
 
 ## Optional shared persistence
 
-`/history` and `/circuits` only use a database when the server sets `QVM_ENABLE_REMOTE_PERSISTENCE` and Supabase credentials. Each request must then carry `Authorization: Bearer <QVM_API_TOKEN>`. Otherwise `GET` returns an empty list, `POST /circuits` returns 503, and the Workbench keeps history in your browser only.
+`/history` and `/circuits` only use a database when the server sets `QVM_ENABLE_REMOTE_PERSISTENCE` and Supabase credentials. Each request must then carry `Authorization: Bearer <QVM_API_TOKEN>`. `POST /run` always returns results, but records the run in the shared history only when it carries the same token. Otherwise `GET` returns an empty list, `POST /circuits` returns 503, and the Workbench keeps history in your browser only.
