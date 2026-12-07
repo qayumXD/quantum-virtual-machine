@@ -244,7 +244,7 @@ def generate_qasm3_loop_stream(iterations: int = 200, num_qubits: int = 4) -> st
         "OPENQASM 3.0;",
         f"qubit[{num_qubits}] q;",
         f"bit[{num_qubits}] c;",
-        f"for i in [0:{iterations}] {{",
+        f"for i in [0:{iterations - 1}] {{",  # OpenQASM 3 ranges include both ends
         "    rx(0.785398) q[0];",
         "    ry(0.392699) q[1];",
         "    rz(1.570796) q[0];",
@@ -313,7 +313,7 @@ class TestCircuitGenerators:
         assert isinstance(stream, str)
         assert "OPENQASM 3.0;" in stream
         assert "qubit[4] q;" in stream
-        assert "for i in [0:200]" in stream
+        assert "for i in [0:199]" in stream  # 200 iterations
 
 
 # =====================================================================

@@ -270,7 +270,8 @@ class OpenQASM3Parser:
             start_val = int(node.children[1].children[0])
             end_val = int(node.children[1].children[1])
             program_block = node.children[2]
-            for _ in range(start_val, end_val):
+            # OpenQASM 3 ranges [a:b] include both ends (a, a+1, ..., b), as in the specification.
+            for _ in range(start_val, end_val + 1):
                 for stmt in program_block.children:
                     self._process_node(stmt, current_condition)
             return

@@ -9,7 +9,7 @@ def test_for_loop_unrolling():
     qasm = """
     OPENQASM 3.0;
     qubit[1] q;
-    for i in [0:4] {
+    for i in [0:3] {
         sx q[0];
     }
     """
@@ -58,8 +58,8 @@ def test_nested_loops():
     qasm = """
     OPENQASM 3.0;
     qubit[1] q;
-    for i in [0:2] {
-        for j in [0:2] {
+    for i in [0:1] {
+        for j in [0:1] {
             x q[0];
         }
     }

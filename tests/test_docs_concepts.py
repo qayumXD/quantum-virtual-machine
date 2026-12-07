@@ -39,7 +39,7 @@ def test_compile_page_facts():
     qc.add_operation("ccx", [0, 1, 2])
     assert [op["name"] for op in decompose_three_qubit_gates(qc).operations].count("cx") == 6
     loop = OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\nfor i in [0:4] { sx q[0]; }\n")
-    assert len(loop.operations) == 4 and "repeats the body **four** times" in text
+    assert len(loop.operations) == 5 and "runs the body **five** times" in text
     with pytest.raises(Exception, match="u3"):
         OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\nu3(1,2,3) q[0];\n")
     qasm2 = OpenQASM2Parser.parse('OPENQASM 2.0;\nqreg q[1];\nu1(0.5) q[0];\n')

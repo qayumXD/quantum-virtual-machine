@@ -1,0 +1,16 @@
+# Changelog
+
+Behaviour changes that can affect existing circuits, scripts or API clients. Newest first.
+
+## Unreleased
+
+### Changed
+- **OpenQASM 3 `for` ranges include the end value** (BL-016). `for i in [a:b]` now runs for *a, a+1, …, b*, as the OpenQASM 3 specification requires. Up to 0.5.1, QVM left out *b*, so a loop written `[0:4]` ran 4 times and now runs 5. To keep the old repeat count, write `[0:3]`.
+- **Toffoli gates are decomposed before routing and before noisy simulation** (BL-015). On a chip, each `ccx` becomes six CX gates plus single-qubit gates, so it now picks up the chip's noise. Noisy results for Toffoli-heavy circuits are lower, and realistic. Ideal runs are unchanged.
+- **`/run` `logical_counts` are keyed by classical bit** (character *i* = `c[i]`) for every engine. Routed circuits and `c[0] = measure q[1]`-style measurements were previously keyed by sorted physical qubit, and MPS counts were highest-qubit-first.
+- **`/run` `esp_estimate` is `null` for ideal runs** (no noise model), instead of a number.
+- **An observable longer than the circuit returns HTTP 400** with a clear message, instead of 500.
+
+### Added
+- `POST /compare-routing` (paired Router A/B comparison) and `POST /run` fields `logical_probabilities`, `logical_counts` and `probability_trajectories`.
+- Pre-Flight compute limits: `drift_mode="dm"` is capped at 30 draws (422); one job at a time per server (429); a wall-clock budget (503); and cancellation when the client disconnects.

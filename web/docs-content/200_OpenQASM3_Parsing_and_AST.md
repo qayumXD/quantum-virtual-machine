@@ -39,7 +39,7 @@ Not supported yet, and reported as an error rather than ignored:
 - gates outside the list below, such as `u3`.
 
 > [!NOTE]
-> QVM currently runs `for i in [a:b]` for *a, a+1, …, b−1*, so `[0:4]` repeats the body **four** times. The OpenQASM 3 standard also includes *b*, which would be five times. Keep this in mind when moving circuits between tools; it is tracked for a fix as BL-016.
+> As in the OpenQASM 3 standard, `for i in [a:b]` includes both ends: *a, a+1, …, b*. So `[0:4]` runs the body **five** times; write `[0:3]` for four. (QVM versions up to 0.5.1 left out *b*; see the changelog.)
 
 ### OpenQASM 2
 
