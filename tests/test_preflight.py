@@ -46,6 +46,23 @@ def test_help_vs_harm_flips_with_shot_budget():
     assert 3000 < low_budget["min_recommended_shots"] < 12000
 
 
+
+def test_help_vs_harm_returns_its_rmse_model_inputs():
+    """The shot explorer redraws RMSE(n) = sqrt(bias^2 + m * var / n) from these fields."""
+    from benchmarks.algos.q31_vqe_h2 import H, ansatz
+
+    nm = DeviceBackend.fake_5q_bowtie().to_noise_model()
+    h = evaluate_zne_help_vs_harm(
+        ansatz([0.0, 0.0, 0.0, 0.22]), H, nm, total_shots=2000,
+        dm_exact_raw=-1.83954, dm_exact_ideal=-1.85728,
+    )
+    v, n = h["single_shot_variance"], h["total_shots"]
+    b_raw, b_zne = h["estimated_raw_bias"], h["estimated_zne_residual_bias"]
+    assert np.sqrt(b_raw**2 + v / n) == h["predicted_raw_eq_rmse"]
+    assert np.sqrt(b_zne**2 + h["eff_var_mult_eq"] * v / n) == h["predicted_zne_rmse"]
+    assert np.sqrt(b_zne**2 + h["eff_var_mult_neyman"] * v / n) == h["predicted_zne_neyman_rmse"]
+    assert h["eff_var_mult_neyman"] < h["eff_var_mult_eq"]  # Neyman never needs more shots
+
 def test_run_preflight_advisor_multi_topology_and_fault_injection():
     qc = QuantumCircuit(4)
     qc.add_operation("h", [0])

@@ -76,6 +76,15 @@ Line colours show each link's two-qubit error rate: green up to 1.5%, amber from
 
 **ZNE Help-vs-Harm & Neyman Shot Budget** answers *should I use zero-noise extrapolation?* ZNE removes some of the noise bias but makes results jumpier, so it only pays off with enough shots. The panel compares the expected error with and without ZNE at your shot count, shows the **break-even** shot count above which ZNE wins, and how to split shots across noise levels (*Neyman* allocation) to waste as few as possible.
 
+Under that panel, the **Shot budget** slider (50 to 100,000 shots, on a log scale) redraws the expected error with and without ZNE at any shot count, without running the check again:
+
+- The two curves cross at the **break-even** shot count. The shaded band shows where the crossing moves if the bias ZNE leaves behind is 25% smaller or larger.
+- Dotted lines show the error each approach is left with even with unlimited shots: plain shots never get below their bias, ZNE gets close to its much smaller leftover bias.
+- The line under the chart prices one run at that budget on the vendor picked in Studio, with and without ZNE. ZNE costs more even for the same total shots, because it runs every circuit once per noise level and the folded circuits have more gates.
+- **Use in Studio** copies the shot count into Studio. Re-run Pre-Flight to update the verdict and the cost table.
+
+At the shot count the check used, the slider's errors match the panel above it and its plain price matches the **Single Run** column of the cost table.
+
 **Cloud QPU Cost-Savings Gatekeeper** prices one run on six cloud QPUs:
 
 | Column | Meaning |

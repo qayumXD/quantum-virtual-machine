@@ -72,6 +72,8 @@ Pre-Flight's **ZNE Help-vs-Harm & Neyman Shot Budget** panel predicts the total 
 
 The break-even point, about **648 shots**, assumes a *Neyman* split, which gives each noise level the share of shots that reduces the final error most. With an even split you would need about 859. The Neyman split here puts most shots on ×1 and the fewest on ×2, saving **22%** of the shots for the same precision.
 
+You do not have to re-run Pre-Flight for every shot count. Drag the **Shot budget** slider under the panel: it redraws both error curves from 50 to 100,000 shots, and they cross at the 648-shot break-even point. Set it to 500 and the readout shows the first row of the table above (0.0480 without ZNE, 0.0536 with it); set it to 2,000 and it shows the second. It also prices one run at that budget on the vendor picked in Studio.
+
 ## Rules of thumb
 
 - Try readout correction (REM) first: it is cheap and often removes much of the bias.

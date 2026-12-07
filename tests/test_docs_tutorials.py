@@ -184,6 +184,13 @@ def test_tutorial_7_zne():
         assert (h["min_recommended_shots_neyman"], h["min_recommended_shots"]) == (648, 859)
         assert round(h["neyman_shot_savings_pct"]) == 22
     assert "about **648 shots**" in text and "about 859" in text and "**22%**" in text
+    # The shot slider redraws RMSE(n) from the 2,000-shot check; at 500 it reproduces the first row.
+    h = _ui_preflight(code, settings, shots=2000)["help_vs_harm"]
+    for n, raw, zne in ((500, "0.0480", "0.0536"), (2000, "0.0451", "0.0272")):
+        r = (h["estimated_raw_bias"] ** 2 + h["single_shot_variance"] / n) ** 0.5
+        z = (h["estimated_zne_residual_bias"] ** 2 + h["eff_var_mult_neyman"] * h["single_shot_variance"] / n) ** 0.5
+        assert (f"{r:.4f}", f"{z:.4f}") == (raw, zne)
+    assert "the 648-shot break-even point" in text and "(0.0480 without ZNE, 0.0536 with it)" in text
     # The Python snippet's numbers (no routing: the bad P0-P1 link)
     from qvm.ir import QuantumCircuit
     from qvm.mitigation import apply_zne

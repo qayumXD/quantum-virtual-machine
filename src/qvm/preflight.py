@@ -279,6 +279,11 @@ def evaluate_zne_help_vs_harm(
         "predicted_zne_neyman_rmse": float(zne_neyman_rmse),
         "estimated_raw_bias": float(bias_raw),
         "estimated_zne_residual_bias": float(bias_zne),
+        # Inputs of the RMSE model, so a client can redraw it at any shot count:
+        # RMSE(n) = sqrt(bias^2 + multiplier * single_shot_variance / n), multiplier 1 for raw.
+        "single_shot_variance": float(h_var_scale),
+        "eff_var_mult_eq": float(eff_var_mult_eq),
+        "eff_var_mult_neyman": float(eff_var_mult_neyman),
         "mean_readout_error": float(mean_ro),
         "min_recommended_shots": min_shots,
         "min_recommended_shots_neyman": min_shots_neyman,

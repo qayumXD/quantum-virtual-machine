@@ -6,6 +6,7 @@ import { computeCircuitMetrics, renderCircuitSvg } from "./circuit-svg.js";
 import { renderTopologySvg } from "./topology-svg.js";
 import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
 import { describeComparison, renderCompareResult } from "./compare-panel.js";
+import { renderShotExplorer } from "./shot-slider.js";
 import {
   classifyTopologies,
   formatUsd,
@@ -37,6 +38,8 @@ const state = {
   activeDocSlug: null,
   lastRun: null,
   lastPreflight: null,
+  pricingCatalog: null, // Promise of /api/pricing (loaded once, for the shot explorer)
+  shotExplorer: { report: null, shots: null }, // keeps the slider where it was when the vendor changes
   errorLine: null,
   logs: [],
   runAbort: null,
@@ -667,6 +670,7 @@ function renderPreflightResults() {
 
   renderTopologyTable($("pf-topo-tbody"), report);
   renderHelpVsHarmPanel($("hvh-panel-body"), $("hvh-verdict-badge"), report.help_vs_harm);
+  renderShotExplorerFor(report, selectedPid);
   renderCostTable(
     $("cost-vendor-tbody"),
     $("cost-catalog-date"),
@@ -758,6 +762,45 @@ async function handleRun({ isAutoInit = false } = {}) {
     $("btn-run-cancel").classList.add("is-hidden");
     $("btn-run-label").textContent = "Run Simulation";
   }
+}
+
+function loadPricingCatalog() {
+  if (!state.pricingCatalog) {
+    state.pricingCatalog = api.pricing().catch(() => {
+      state.pricingCatalog = null; // retry on the next Pre-Flight
+      return null;
+    });
+  }
+  return state.pricingCatalog;
+}
+
+async function renderShotExplorerFor(report, selectedPid) {
+  const el = $("hvh-shot-explorer");
+  const hvh = report?.help_vs_harm;
+  if (!el || !hvh) {
+    if (el) el.innerHTML = "";
+    return;
+  }
+  if (state.shotExplorer.report !== report) state.shotExplorer = { report, shots: hvh.total_shots };
+  const vendors = report.cost_analysis?.vendors || [];
+  const vendorRow = vendors.find((v) => v.provider_id === selectedPid) || vendors[0] || null;
+  const catalog = await loadPricingCatalog();
+  if (state.lastPreflight !== report) return; // a newer Pre-Flight replaced this one meanwhile
+  const spec = catalog?.providers?.find((p) => p.id === vendorRow?.provider_id) || null;
+  renderShotExplorer(el, {
+    hvh,
+    initialShots: state.shotExplorer.shots,
+    vendorRow,
+    spec,
+    onUseShots: (n) => {
+      $("cfg-shots").value = String(n);
+      addLog(`Studio shots set to ${n.toLocaleString()}. Re-run Pre-Flight to update the verdict and cost table.`, "info");
+      announce(`Studio shots set to ${n.toLocaleString()}`);
+    },
+    onShotsChange: (n) => {
+      state.shotExplorer.shots = n;
+    },
+  });
 }
 
 async function handlePreflight() {

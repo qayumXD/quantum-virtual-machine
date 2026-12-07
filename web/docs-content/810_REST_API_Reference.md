@@ -77,7 +77,7 @@ The Workbench sends its own values for these fields, for example `risk_fsabre`, 
 | `expectation_value`, `mitigated_expectation`, `zne_details` | ⟨H⟩ raw, after ZNE, and the ZNE points. `zne_details` also has `fit_model` (`polynomial` or `exponential`), `fit_params` (polynomial coefficients highest power first, or `[c, a, b]` for c + a·e^(−b·λ)) and `ideal_value`, the noise-free ⟨H⟩ of the same circuit |
 | `esp_estimate` | Estimated success probability (`null` for ideal runs) |
 | `noise_summary` | Description of the active noise (`null` if ideal) |
-| `help_vs_harm`, `cost_analysis` | ZNE advice and cloud prices |
+| `help_vs_harm`, `cost_analysis` | ZNE advice and cloud prices. `help_vs_harm` includes `single_shot_variance`, `eff_var_mult_eq` and `eff_var_mult_neyman`, so the expected error √(bias² + m·σ²/n) can be redrawn for any shot count *n* |
 | `openqasm2`, `circuit_plot`, `histogram_plot` | Export text and optional plots |
 | `warnings`, `execution_time_ms` | Notes about the run and how long it took |
 

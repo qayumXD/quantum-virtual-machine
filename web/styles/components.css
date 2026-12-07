@@ -635,6 +635,72 @@
   margin-top: 8px;
 }
 
+/* Shot budget explorer (Pre-Flight Help-vs-Harm) */
+.shot-explorer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.shot-explorer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shot-explorer-head label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shot-explorer output {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.shot-explorer .input-range {
+  margin: 8px 0 4px;
+}
+
+.shot-explorer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 2px 0 4px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.shot-explorer-legend .swatch {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid;
+}
+
+.shot-explorer-legend .swatch-dotted {
+  border-top: 2px dotted var(--text-muted);
+}
+
+.shot-explorer-legend .swatch-band {
+  height: 10px;
+  border: 0;
+  background: var(--accent);
+  opacity: 0.25;
+}
+
+.shot-explorer-readout {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 /* Tables */
 .table-wrap {
   width: 100%;
