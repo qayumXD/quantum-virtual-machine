@@ -5,6 +5,8 @@ Statevector simulator with integrated classical memory, conditional logic,
 advanced control flow (labels/jumps), expectation values, and per-gate noise.
 """
 
+from typing import Callable, Optional
+
 import numpy as np
 from qvm.ir import QuantumCircuit
 from qvm.parameter import resolve_param, is_parameterized
@@ -43,7 +45,20 @@ class Simulator:
         if name == "p": return np.array([[1, 0], [0, np.exp(1j*angle)]])
         raise UnsupportedGateError(f"Unknown single-qubit gate: {name}")
 
-    def simulate(self, circuit: QuantumCircuit, seed: int = None, max_ops: int = 1_000_000) -> tuple[np.ndarray, dict]:
+    def simulate(
+        self,
+        circuit: QuantumCircuit,
+        seed: int = None,
+        max_ops: int = 1_000_000,
+        on_step: Optional[Callable[[int, dict, np.ndarray], None]] = None,
+    ) -> tuple[np.ndarray, dict]:
+        """Run ``circuit`` on a statevector and return ``(state, classical_memory)``.
+
+        ``on_step(index, op, state)`` is called after every operation that executes, where
+        ``index`` is the position in ``circuit.lowered().operations`` (labels, jumps and gates
+        skipped by a false condition are not reported). ``state`` is the live statevector:
+        copy it if you keep it, and never modify it. The callback does not change the result.
+        """
         circuit = circuit.lowered()   # expand mcx/mcz/mcp/mcry/mcrz/mcrx macros
         num_qubits = circuit.num_qubits
         state = np.zeros(2**num_qubits, dtype=complex)
@@ -150,7 +165,9 @@ class Simulator:
                     self._execute_classical_op(op["classical_op"], classical_memory)
                 else:
                     raise UnsupportedGateError(f"Unsupported gate operation: {name}")
-                
+
+                if on_step is not None:
+                    on_step(pc, op, state)
                 pc += 1
             except Exception:
                 raise

@@ -358,15 +358,19 @@
                 <h2 class="panel-heading">Circuit Diagram (Logical vs. Physical SWAP Diff)</h2>
                 <span id="circuit-delta-pill" class="badge badge-neutral">0 ops</span>
               </div>
-              <div class="segmented" role="group" aria-label="Circuit view">
-                <button type="button" class="seg-btn is-active" data-circ-tab="physical" aria-pressed="true">Physical (Routed)</button>
-                <button type="button" class="seg-btn" data-circ-tab="logical" aria-pressed="false">Logical (Input)</button>
+              <div class="panel-bar-right">
+                <button type="button" id="btn-step-through" class="btn btn-secondary btn-sm" title="See the state after every column of the circuit (ideal, up to 6 qubits)">Step through</button>
+                <div class="segmented" role="group" aria-label="Circuit view">
+                  <button type="button" class="seg-btn is-active" data-circ-tab="physical" aria-pressed="true">Physical (Routed)</button>
+                  <button type="button" class="seg-btn" data-circ-tab="logical" aria-pressed="false">Logical (Input)</button>
+                </div>
               </div>
             </div>
             <div class="panel-content">
               <div id="circuit-svg-container" class="svg-scroll-stage">
                 <div class="empty-state">All 22 gates, SWAP insertions, measurements, and classical guards render cleanly as crisp SVG.</div>
               </div>
+              <div id="inspector-container" class="inspector is-hidden"></div>
             </div>
           </div>
 

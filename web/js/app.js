@@ -7,6 +7,7 @@ import { renderTopologySvg } from "./topology-svg.js";
 import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
 import { describeComparison, renderCompareResult } from "./compare-panel.js";
 import { renderShotExplorer } from "./shot-slider.js";
+import { mountInspector } from "./inspector.js";
 import {
   MAX_LINK_LENGTH,
   SHARE_SETTINGS,
@@ -48,6 +49,7 @@ const state = {
   activeDocSlug: null,
   lastRun: null,
   lastPreflight: null,
+  inspector: null, // step-through: { data, code, pos, view } while open
   lastPreflightRequest: null, // the payload that produced lastPreflight (for the report)
   lastPreflightAt: null,
   lastPreflightShareUrl: null, // link to the checked circuit + settings, when short enough
@@ -507,14 +509,19 @@ function renderStudioResults() {
     memBox.classList.add("is-hidden");
   }
 
-  // Circuit SVG
+  // Circuit SVG (the step-through cursor owns the logical view while it is open)
   const showLogical = state.circTab === "logical";
-  renderCircuitSvg(
-    $("circuit-svg-container"),
-    showLogical ? data.logical_operations : data.transpiled_operations,
-    showLogical ? data.logical_nqubits || data.nqubits : data.nqubits,
-    { highlightRouting: !showLogical, layout: data.routing_layout }
-  );
+  if (state.inspector && showLogical && state.inspector.code === $("circuit-editor").value) {
+    drawInspectorCircuit();
+  } else {
+    if (state.inspector) closeInspector({ redraw: false });
+    renderCircuitSvg(
+      $("circuit-svg-container"),
+      showLogical ? data.logical_operations : data.transpiled_operations,
+      showLogical ? data.logical_nqubits || data.nqubits : data.nqubits,
+      { highlightRouting: !showLogical, layout: data.routing_layout }
+    );
+  }
 
   // ZNE Extrapolation curve
   const zneCard = $("card-zne-curve");
@@ -778,6 +785,77 @@ async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
     $("btn-run").disabled = false;
     $("btn-run-cancel").classList.add("is-hidden");
     $("btn-run-label").textContent = "Run Simulation";
+  }
+}
+
+// ---- Step-through state inspector (F4) ----
+
+function drawInspectorCircuit() {
+  const insp = state.inspector;
+  const stage = $("circuit-svg-container");
+  renderCircuitSvg(stage, insp.data.operations, insp.data.num_qubits, { cursorColumn: insp.pos - 1 });
+  // Keep the cursor in view on wide circuits.
+  const x = Number(stage.querySelector(".circuit-cursor")?.getAttribute("x1"));
+  if (Number.isFinite(x) && (x < stage.scrollLeft + 40 || x > stage.scrollLeft + stage.clientWidth - 40)) {
+    stage.scrollLeft = Math.max(0, x - stage.clientWidth / 2);
+  }
+}
+
+function setInspectorPosition(position) {
+  if (!state.inspector) return;
+  state.inspector.pos = state.inspector.view.update(position);
+  drawInspectorCircuit();
+}
+
+function closeInspector({ redraw = true, reason = "" } = {}) {
+  if (!state.inspector) return;
+  state.inspector = null;
+  $("inspector-container").innerHTML = "";
+  $("inspector-container").classList.add("is-hidden");
+  if (reason) addLog(reason, "info");
+  if (redraw && state.lastRun) renderStudioResults();
+}
+
+async function openInspector() {
+  const code = $("circuit-editor").value;
+  let source;
+  try {
+    source = detectSourcePayload(code);
+  } catch (err) {
+    showParseError(err);
+    return;
+  }
+  const box = $("inspector-container");
+  box.classList.remove("is-hidden");
+  box.innerHTML = `<p class="helper-hint">Computing the state after every column…</p>`;
+  $("btn-step-through").disabled = true;
+  try {
+    const data = await api.inspect({
+      source_type: source.source_type,
+      qasm: source.qasm,
+      circuit: source.circuit,
+      nqubits: source.nqubits,
+    });
+    state.circTab = "logical";
+    setSegmented("data-circ-tab", "logical");
+    const view = mountInspector(box, data, {
+      onPosition: setInspectorPosition,
+      onClose: () => {
+        closeInspector();
+        $("btn-step-through").focus();
+      },
+    });
+    state.inspector = { data, code, pos: 0, view };
+    setInspectorPosition(0);
+    box.querySelector("#insp-slider")?.focus();
+    addLog(`Step-through ready: ${data.num_columns} columns on ${data.num_qubits} qubit${data.num_qubits === 1 ? "" : "s"}.`, "info");
+  } catch (err) {
+    state.inspector = null;
+    if (err.line) showParseError(err);
+    box.innerHTML = `<div class="alert alert-warn" role="status">Step-through unavailable: ${escapeHtml(err.message)}</div>`;
+    addLog(`Step-through unavailable: ${err.message}`, "error");
+  } finally {
+    $("btn-step-through").disabled = false;
   }
 }
 
@@ -1415,7 +1493,9 @@ async function init() {
   // Editor listeners
   $("circuit-editor").addEventListener("input", () => {
     clearParseError();
+    if (state.inspector) closeInspector({ reason: "Step-through closed because the circuit changed. Press Step through again to inspect the new one." });
   });
+  $("btn-step-through").addEventListener("click", () => openInspector());
   $("circuit-editor").addEventListener("scroll", () => {
     $("editor-gutter").scrollTop = $("circuit-editor").scrollTop;
   });

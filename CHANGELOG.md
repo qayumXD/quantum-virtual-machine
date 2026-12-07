@@ -13,6 +13,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 - **An observable longer than the circuit returns HTTP 400** with a clear message, instead of 500.
 
 ### Added
+- **Step through** in Studio and `POST /inspect`: the ideal state after every circuit column, with amplitudes and a Bloch vector per qubit (up to 6 qubits, 200 columns). `Simulator.simulate` gains an `on_step` callback.
 - **Drift scrubber** under the Pre-Flight coupling map: link labels show μ + κσ√Δt and TLS links their spike chance; it shares Δt with Studio's Calibration Age.
 - **Share link** and **Pre-Flight report** tabs in Export: a `#s=` link carries the circuit and Studio settings (compressed, validated on load, never sent to a server); the report is Markdown with a .json twin.
 - Pre-Flight **Shot budget** slider: expected error with and without ZNE, and the price of one run, at any shot count from 50 to 100,000. `help_vs_harm` now returns `single_shot_variance`, `eff_var_mult_eq` and `eff_var_mult_neyman`.

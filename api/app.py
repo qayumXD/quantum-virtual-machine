@@ -45,6 +45,7 @@ from qvm.preflight import (
 )
 from qvm.qasm3_parser import OpenQASM3Parser
 from qvm.simulator import DensityMatrixSimulator, Simulator
+from qvm.stepper import StepThroughError, step_through
 from qvm.transpiler import Transpiler
 from qvm.util.export import to_openqasm2
 from qvm.visual import plot_circuit, plot_histogram
@@ -61,6 +62,9 @@ logger = logging.getLogger("qvm.api")
 
 # Pre-Flight compute bounds (OWASP API4:2023 Unrestricted Resource Consumption; Twelve-Factor config).
 MAX_DM_DRIFT_DRAWS = 30
+# Step-through inspector bounds (OWASP API4): 2^6 amplitudes x 200 snapshots stays small.
+MAX_INSPECT_QUBITS = 6
+MAX_INSPECT_COLUMNS = 200
 _PREFLIGHT_SLOTS = threading.BoundedSemaphore(
     max(1, int(os.environ.get("QVM_PREFLIGHT_MAX_CONCURRENT", "1") or "1"))
 )
@@ -209,6 +213,15 @@ class PreFlightRequest(BaseModel):
 RoutingStrategy = Literal["sabre", "fsabre", "risk_fsabre", "zne_aware", "greedy"]
 
 
+class InspectRequest(BaseModel):
+    """A circuit to step through, column by column, on the ideal statevector simulator."""
+
+    source_type: Literal["json", "qasm"] = Field("json", description="Input format")
+    circuit: Optional[List[dict]] = Field(None, max_length=2000, description="Gate list when source_type=json")
+    qasm: Optional[str] = Field(None, max_length=100_000, description="OpenQASM text when source_type=qasm")
+    nqubits: Optional[int] = Field(None, ge=1, le=MAX_INSPECT_QUBITS, description="Number of qubits")
+
+
 class CompareRoutingRequest(BaseModel):
     source_type: Literal["json", "qasm"] = "qasm"
     circuit: Optional[List[dict]] = None
@@ -342,6 +355,7 @@ def root():
             "/compare-routing": "POST - paired A/B comparison of two routing strategies on one chip",
             "/api/devices": "GET - hardware device coupling graphs & calibration profiles",
             "/api/pricing": "GET - versioned cloud QPU pricing catalog",
+            "/inspect": "POST - step through an ideal circuit: statevector and Bloch vectors per column",
             "/api/docs": "GET - bundled QVM documentation & tutorial index",
             "/circuits": "GET/POST - circuit library (optional Supabase)",
             "/history": "GET - execution logs (optional Supabase)",
@@ -652,6 +666,25 @@ async def preflight(req: PreFlightRequest, request: Request):
 async def compare_routing(req: CompareRoutingRequest, request: Request):
     """Paired A/B comparison of two routing strategies on one device (Pre-Flight compute limits)."""
     return await _run_guarded(request, _run_compare_routing, req)
+
+
+@app.post("/inspect")
+def inspect_circuit(req: InspectRequest):
+    """Ideal statevector and every qubit's Bloch vector after each column of the circuit diagram.
+
+    Up to 6 qubits and 200 columns; circuits with mid-circuit measurements, conditions or loops are
+    rejected with 422. Terminal measurements are drawn but do not collapse the state.
+    """
+    try:
+        qc = _parse_request(req)
+    except Exception as e:
+        _raise_parse_http_error(e)
+    try:
+        return step_through(qc, max_qubits=MAX_INSPECT_QUBITS, max_columns=MAX_INSPECT_COLUMNS)
+    except StepThroughError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except QVMError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 def _routed_cost(routed_ops: List[dict], n_phys: int, logical_qc: QuantumCircuit, req: "CompareRoutingRequest", obs) -> Dict[str, Any]:

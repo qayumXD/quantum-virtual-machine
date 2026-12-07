@@ -206,3 +206,27 @@ def test_tutorial_7_zne():
                   extrapolation="exponential", mitigate_readout=True, method="density_matrix", shots=2000, seed=42, return_details=True)
     assert (round(r.raw_value, 4), round(r.mitigated_value, 4)) == (-1.7441, -1.8452)
     assert "raw −1.7441, mitigated −1.8452" in text
+
+
+def test_step_through_claims_in_the_docs():
+    """F4: the Bloch-vector numbers quoted in Tutorials 1-2 and Reading your results."""
+    from qvm.qasm3_parser import OpenQASM3Parser
+    from qvm.stepper import step_through
+
+    t1, t2 = _text(T1), _text(T2)
+    results = _text("030_Reading_Results.md")
+    bell_code = _blocks(T2)[0][0]
+    bell = step_through(OpenQASM3Parser().parse(bell_code))
+    after_h, after_cx = bell["columns"][0], bell["columns"][1]
+    assert f"{after_h['bloch'][0][0]:.2f}" == "1.00" and "(x = 1.00)" in results
+    lengths = [f"{np.linalg.norm(v):.2f}" for v in after_cx["bloch"]]
+    assert lengths == ["0.00", "0.00"] and "both arrows shrink to length **0.00**" in results
+    assert "**both arrows have length 0.00**" in t2
+    probs = [round(m * m, 3) for m in after_cx["magnitudes"]]
+    assert probs == [0.5, 0.0, 0.0, 0.5] and "a clean 50/50 between |00⟩ and |11⟩" in results
+
+    ry = step_through(OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\nry(2*pi/3) q[0];\n"))
+    x, _, z = ry["columns"][0]["bloch"][0]
+    assert f"{z:.2f}" == "-0.50" and "**z = −0.50**" in t1
+    assert round(ry["columns"][0]["magnitudes"][1] ** 2, 2) == 0.75 and "75% to 25%" in t1
+

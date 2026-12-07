@@ -113,6 +113,13 @@ export const api = {
       body: JSON.stringify(payload),
       ...(signal ? { signal } : {}),
     }),
+  inspect: (payload, { signal } = {}) =>
+    requestJson("/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
+    }),
   compareRouting: (payload, { signal } = {}) =>
     requestJson("/compare-routing", {
       method: "POST",

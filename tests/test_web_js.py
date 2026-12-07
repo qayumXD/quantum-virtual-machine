@@ -427,3 +427,61 @@ def test_coupling_map_labels_follow_the_drift_scrubber():
     assert "link P0–P1 reads **1.8%** right after calibration, **10.0%** after one hour and **21.7%** after six" in page
     assert "its well-behaved neighbours only reach 1.8%" in page
     assert "it is 0% right after calibration and **10%** from one hour on" in page
+
+
+def test_circuit_columns_match_the_step_through_packing():
+    """F4: the diagram (JS packColumns) and /inspect (Python pack_columns) agree on every column."""
+    from qvm.stepper import pack_columns
+
+    circuits = [
+        (3, [{"name": "h", "qubits": [0]}, {"name": "cx", "qubits": [0, 2]}, {"name": "x", "qubits": [1]},
+             {"name": "barrier", "qubits": [0, 1, 2]}, {"name": "label", "qubits": [], "label": "L"},
+             {"name": "measure", "qubits": [1]}]),
+        (4, [{"name": "h", "qubits": [q]} for q in range(4)] + [{"name": "cx", "qubits": [3, 0]}, {"name": "rz", "qubits": [1], "params": [0.5]},
+             {"name": "swap", "qubits": [1, 2]}, {"name": "ccx", "qubits": [0, 1, 3]}]),
+    ]
+    out = run_node(
+        f"""
+        const m = await import("./web/js/circuit-svg.js");
+        const circuits = {json.dumps(circuits)};
+        console.log(JSON.stringify(circuits.map(([n, ops]) => {{
+          const {{ placed }} = m.packColumns(ops, n);
+          const byOp = new Map(placed.map((p) => [p.op, p.col]));
+          return ops.map((op) => (byOp.has(op) ? byOp.get(op) : null));
+        }})));
+        """
+    )
+    for (n, ops), js in zip(circuits, out):
+        assert js == pack_columns(ops, n)
+
+
+def test_inspector_renders_amplitudes_bloch_vectors_and_labels():
+    from qvm.ir import QuantumCircuit
+    from qvm.stepper import step_through
+
+    qc = QuantumCircuit(2)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    qc.add_operation("rz", [1], [0.5])
+    data = step_through(qc)
+    out = run_node(
+        f"""
+        const m = await import("./web/js/inspector.js");
+        const data = {json.dumps(data)};
+        console.log(JSON.stringify({{
+          labels: [0, 1, 2, 3].map((i) => m.basisLabel(i, 2)),
+          ops: [0, 1, 2, 3].map((p) => m.columnOpsText(data, p)),
+          start: m.snapshotAt(data, 0).bloch, end: m.snapshotAt(data, 99).bloch,
+          amps: m.amplitudeHtml(m.snapshotAt(data, 2), 2),
+          bellBloch: m.blochSvg(m.snapshotAt(data, 2).bloch[0], 0),
+          plusBloch: m.blochSvg(m.snapshotAt(data, 1).bloch[0], 0),
+        }}));
+        """
+    )
+    assert out["labels"] == ["00", "01", "10", "11"]  # q[0] rightmost, as in every other QVM chart
+    assert out["ops"] == ["", "h q[0]", "cx q[0], q[1]", "rz(0.5) q[1]"]
+    assert out["start"] == [[0, 0, 1], [0, 0, 1]] and out["end"] == data["columns"][-1]["bloch"]
+    assert "<span class=\"mono\">|00⟩</span> amplitude 0.707 at phase 0° (probability 0.500)" in out["amps"]
+    assert "<span class=\"mono\">|11⟩</span> amplitude 0.707" in out["amps"] and "|01⟩</span>" not in out["amps"]
+    assert "length 0.00, maximally mixed (entangled with other qubits)" in out["bellBloch"]
+    assert "x 1.00, y 0.00, z 0.00, length 1.00, pure" in out["plusBloch"]

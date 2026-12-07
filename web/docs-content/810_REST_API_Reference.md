@@ -23,6 +23,7 @@ Base URL when running locally: `http://127.0.0.1:8000`. Requests and responses a
 | POST | `/run` | Parse, route, add noise, simulate, mitigate and price one circuit |
 | POST | `/preflight` | Test a circuit on every built-in chip and give a verdict |
 | POST | `/compare-routing` | Paired A/B comparison of two routers on one chip |
+| POST | `/inspect` | Step through an ideal circuit: the state after every diagram column |
 | GET | `/history` | Run history from the optional shared database |
 | GET · POST | `/circuits` | Circuit library in the optional shared database |
 
@@ -126,6 +127,16 @@ The response has one block per router, `a` and `b`, each with:
 - `cost`, and the routed `operations`.
 
 It also has a `paired` block (per-draw `diffs`, `b_wins`, `a_wins`, `p5_diff_ci`), plus `verdict` (worst case) and `paired.verdict_typical`. A verdict is `"A_BETTER"`, `"B_BETTER"` or `"NO_CLEAR_DIFFERENCE"`.
+
+## `POST /inspect`
+
+Takes only the circuit (`source_type` and `qasm`, or `circuit` and `nqubits`) and runs it on the ideal statevector simulator, column by column, the way the circuit diagram packs gates.
+
+The response has `num_qubits`, `num_columns`, the parsed `operations`, an `initial` snapshot and one entry in `columns` per diagram column, with the indices of its operations (`op_indices`). Each snapshot has:
+- `magnitudes` and `phases` of all $2^n$ amplitudes (index bit *q* is qubit *q*);
+- `bloch`: an `[x, y, z]` vector per qubit, from that qubit's reduced density matrix (length 1: a state of its own; shorter: entangled).
+
+Up to 6 qubits and 200 columns; mid-circuit measurements, classical conditions and loops are rejected with 422. Measurements at the end are not applied.
 
 ## Limits and errors
 

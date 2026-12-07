@@ -2,7 +2,8 @@
 
 import { escapeHtml } from "./api.js";
 
-function packColumns(ops, numQubits) {
+/** ASAP column packing; a multi-qubit op blocks every wire it spans (mirrored by qvm.stepper.pack_columns). */
+export function packColumns(ops, numQubits) {
   const nextCol = new Array(Math.max(1, numQubits)).fill(0);
   const placed = [];
   for (const op of ops) {
@@ -43,7 +44,8 @@ export function computeCircuitMetrics(logicalOps = [], physicalOps = []) {
 }
 
 export function renderCircuitSvg(container, ops, numQubits, options = {}) {
-  const { highlightRouting = false, layout = null } = options;
+  // cursorColumn: step-through position; -1 = before the first column, k = after column k.
+  const { highlightRouting = false, layout = null, cursorColumn = null } = options;
   if (!ops || !ops.length || !numQubits) {
     container.innerHTML = `<div class="empty-state">No circuit operations to display.</div>`;
     return;
@@ -92,6 +94,15 @@ export function renderCircuitSvg(container, ops, numQubits, options = {}) {
       svg += `<text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11">q[${q}]</text>`;
       svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--border-control)" stroke-width="1.4" />`;
     }
+  }
+
+  // Step-through cursor: shade the columns already applied and mark where the state is shown.
+  if (cursorColumn !== null && cursorColumn !== undefined) {
+    const xEnd = padL + (Number(cursorColumn) + 1) * colW;
+    if (xEnd > padL) {
+      svg += `<rect x="${padL}" y="${padT - 8}" width="${xEnd - padL}" height="${numQubits * rowH + 16}" fill="var(--accent)" opacity="0.08" />`;
+    }
+    svg += `<line class="circuit-cursor" x1="${xEnd}" y1="${padT - 10}" x2="${xEnd}" y2="${padT + numQubits * rowH + 8}" stroke="var(--accent-text)" stroke-width="2" />`;
   }
 
   // Operations

@@ -85,6 +85,8 @@ Edit the angle in the editor and press **Run Simulation** (`Ctrl+Enter`):
 - `ry(pi) q[0];` - all the way to $|1\rangle$, like `x`.
 - `ry(2*pi/3) q[0];` - predict the probabilities before you run it.
 
+Press **Step through** above the circuit diagram to watch the qubit move on its Bloch sphere: `ry` tilts the arrow from $|0\rangle$ (straight up) towards $|1\rangle$ by the angle you give it. For `ry(2*pi/3)` it stops at **z = −0.50**, halfway between the equator and the bottom, which is why $|1\rangle$ now wins 75% to 25%. See [Reading your results](/docs/030_Reading_Results) for what else the step-through view shows.
+
 Then click **Add realistic noise** under the chart. Even a one-gate circuit picks up a little error on a real chip.
 
 ## Do it in Python

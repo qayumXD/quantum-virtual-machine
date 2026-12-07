@@ -802,3 +802,36 @@ def test_devices_report_the_router_drift_model_and_tls_profiles():
         assert set(spec["tls_profiles"]) == set(spec["tls_edges"])
     assert set(devices["fake_5q"]["edge_error_stds"].values()) == {0.0}  # no drift data, so no drift
     assert devices["fake_5q_drifting"]["tls_profiles"] == {"0-1": {"p_spike": 0.1, "err_spike": 0.14, "err_calm": 0.005}}
+
+
+def test_inspect_steps_through_an_ideal_circuit():
+    """F4: POST /inspect returns a snapshot per diagram column, with the same operations /run draws."""
+    qasm = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc[0] = measure q[0];\nc[1] = measure q[1];\n'
+    resp = client.post("/inspect", json={"source_type": "qasm", "qasm": qasm})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert (data["num_qubits"], data["num_columns"]) == (2, 3)
+    assert [op["name"] for op in data["operations"]] == ["h", "cx", "measure", "measure"]
+    run = client.post("/run", json={"source_type": "qasm", "qasm": qasm}).json()
+    assert [op["name"] for op in run["logical_operations"]] == [op["name"] for op in data["operations"]]
+    after_cx = data["columns"][1]
+    assert after_cx["magnitudes"] == pytest.approx([2**-0.5, 0, 0, 2**-0.5])
+    assert all(abs(x) < 1e-12 for vec in after_cx["bloch"] for x in vec)
+
+
+def test_inspect_enforces_size_limits_and_rejects_dynamic_circuits():
+    big = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[7];\nh q[0];\n'
+    r = client.post("/inspect", json={"source_type": "qasm", "qasm": big})
+    assert r.status_code == 422 and "up to 6 qubits" in r.json()["detail"]
+    assert client.post("/inspect", json={"source_type": "json", "nqubits": 7, "circuit": []}).status_code == 422
+    long_ops = [{"name": "x", "qubits": [0]}] * 201
+    r = client.post("/inspect", json={"source_type": "json", "nqubits": 1, "circuit": long_ops})
+    assert r.status_code == 422 and "up to 200 columns" in r.json()["detail"]
+    too_many = [{"name": "x", "qubits": [0]}] * 2001
+    assert client.post("/inspect", json={"source_type": "json", "nqubits": 1, "circuit": too_many}).status_code == 422
+    mid = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\ncreg c[2];\nh q[0];\nmeasure q[0] -> c[0];\ncx q[0], q[1];\n'
+    r = client.post("/inspect", json={"source_type": "qasm", "qasm": mid})
+    assert r.status_code == 422 and "mid-circuit" in r.json()["detail"]
+    bad = 'OPENQASM 3.0;\nqubit[1] q;\nfoo q[0];\n'
+    r = client.post("/inspect", json={"source_type": "qasm", "qasm": bad})
+    assert r.status_code == 400 and r.headers.get("X-QVM-Error-Line") == "3"

@@ -40,6 +40,8 @@ The chart shows **50.0% for |00⟩ and 50.0% for |11⟩**, and nothing else. Eac
 
 The observable `ZZ` is +1 when the qubits agree and −1 when they differ, so its average measures the correlation. The **Expectation ⟨H⟩** card shows **1.0000**: perfect agreement.
 
+Press **Step through** above the circuit diagram and move to the end. After the `h`, `q[0]`'s Bloch arrow lies on the equator; after the `cx`, **both arrows have length 0.00**. Neither qubit has a state of its own any more: everything there is to know is in how the two relate. That is what entanglement looks like from one qubit's point of view.
+
 ## Opposite answers: |Ψ+⟩
 
 Add one `x` on `q[1]` at the end and the qubits now always *disagree*:

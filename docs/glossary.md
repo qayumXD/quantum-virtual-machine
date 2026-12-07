@@ -160,172 +160,179 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Related Terms:** OLS Variance Amplification & ESP, Zero-Noise Extrapolation (ZNE) & Unitary Gate Folding, Cloud QPU Billing Models
 - **Reference:** [Cai et al., *Quantum Error Mitigation*, Rev. Mod. Phys. 95, 045005 (2023), §II.B (bias and variance of mitigated estimators)](https://arxiv.org/abs/2210.00921)
 
+### 23. Bloch Vector & Reduced Density Matrix
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Any single-qubit state can be drawn as a point in a ball: $\rho = \tfrac{1}{2}(I + xX + yY + zZ)$, with $|0\rangle$ at the north pole, $|1\rangle$ at the south pole and equal mixes on the equator. For one qubit inside a larger state, trace out the others to get its *reduced density matrix*; its Bloch vector has length 1 only if the qubit has a state of its own, and is shorter when it is entangled (0 for each half of a Bell pair). The step-through inspector draws one per qubit after every circuit column.
+- **Where in QVM:** `src/qvm/stepper.py` (`bloch_vectors`, `step_through`), `src/qvm/simulator.py` (`Simulator.simulate(on_step=...)`), `api/app.py` (`POST /inspect`), `web/js/inspector.js` (`blochSvg`, `mountInspector`)
+- **Related Terms:** Density Matrix & Kraus Operators, Statevector Simulation, Logical-Register Marginalization
+- **Reference:** [Nielsen & Chuang — Quantum Computation and Quantum Information, §2.4.2 (reduced density operator) and §4.2 (Bloch sphere)](https://doi.org/10.1017/CBO9780511976667)
+
 ---
 
 ## Software Engineering / Security
 
-### 23. Cross-Origin Resource Sharing (CORS)
+### 24. Cross-Origin Resource Sharing (CORS)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** HTTP response headers telling browsers which frontend web origins are allowed to read responses from an API server; combining wildcard `*` origins with `allow_credentials=True` weakens origin isolation.
 - **Where in QVM:** `api/app.py` (`CORSMiddleware`)
 - **Related Terms:** Row-Level Security (RLS), Twelve-Factor Configuration
 - **Reference:** [MDN Web Docs — Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS)
 
-### 24. Domain Exception Hierarchy
+### 25. Domain Exception Hierarchy
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Defining project-specific error classes inheriting from one common root (`QVMError`) so callers can distinguish validation, resource-budget, and missing-backend errors instead of catching bare `Exception`.
 - **Where in QVM:** `src/qvm/exceptions.py` (`QVMError`, `QVMResourceLimitError`, `MissingBackendError`)
 - **Related Terms:** Schema Input Validation (Pydantic)
 - **Reference:** [Python Official Docs — User-defined Exceptions](https://docs.python.org/3/tutorial/errors.html#user-defined-exceptions)
 
-### 25. Intermediate Representation (IR)
+### 26. Intermediate Representation (IR)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** A single canonical in-memory data model (`QuantumCircuit`) sitting between parsers/frontends and transpilers/backends so $N$ input formats connect to $M$ execution engines with $N + M$ converters instead of $N \times M$.
 - **Where in QVM:** `src/qvm/ir.py` (`QuantumCircuit`, `GATE_SPEC`)
 - **Related Terms:** LALR(1) Grammar & Parser, Qubit Routing
 - **Reference:** [LLVM Architecture Overview — Intermediate Representation](https://www.aosabook.org/en/v1/llvm.html)
 
-### 26. LALR(1) Grammar & Parser
+### 27. LALR(1) Grammar & Parser
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** A formal context-free grammar combined with a fast deterministic Look-Ahead LR shift-reduce parser that converts structured source code (OpenQASM 3.0 control flow and expressions) into an Abstract Syntax Tree cleanly.
 - **Where in QVM:** `src/qvm/qasm3.lark`, `src/qvm/qasm3_parser.py` (`OpenQASM3Parser`)
 - **Related Terms:** Intermediate Representation (IR)
 - **Reference:** [Lark Parsing Toolkit Documentation](https://lark-parser.readthedocs.io/en/latest/)
 
-### 27. Regression Test
+### 28. Regression Test
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** An automated test written right after fixing a bug (or locking down a critical invariant) to guarantee the exact same failure mode can never silently return later.
 - **Where in QVM:** `tests/test_mitigation.py`, `tests/test_preflight.py`, `tests/test_transpiler.py`, `tests/test_api.py`
 - **Related Terms:** Domain Exception Hierarchy
 - **Reference:** [pytest Documentation — Getting Started](https://docs.pytest.org/en/stable/getting-started.html)
 
-### 28. Row-Level Security (RLS)
+### 29. Row-Level Security (RLS)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Database-enforced access policies evaluated on every SQL query so users can only read or modify rows belonging to them or their tenant, even if an application endpoint forgets a `WHERE` filter.
 - **Where in QVM:** `api/app.py` (planned before public multi-user deployment of Supabase tables `circuit_library` and `simulation_runs`; tracked in [docs/backlog.md](backlog.md))
 - **Related Terms:** Cross-Origin Resource Sharing (CORS), Twelve-Factor Configuration
 - **Reference:** [Supabase Docs — Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
-### 29. Schema Input Validation (Pydantic)
+### 30. Schema Input Validation (Pydantic)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Declaratively checking incoming API JSON types, required fields, numeric bounds, and array shapes before any simulator or database code executes, failing fast with structured HTTP 422 errors.
 - **Where in QVM:** `api/app.py` (`RunRequest`, `PreFlightRequest`, `RunResponse`)
 - **Related Terms:** Domain Exception Hierarchy, Cross-Origin Resource Sharing (CORS)
 - **Reference:** [FastAPI Docs — Request Body & Pydantic Validation](https://fastapi.tiangolo.com/tutorial/body/)
 
-### 30. Twelve-Factor Configuration
+### 31. Twelve-Factor Configuration
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Storing environment-specific settings and credentials (API URLs, Supabase keys, allowed CORS origins) strictly in environment variables or untracked `.env` files rather than hardcoding them in source control.
 - **Where in QVM:** `api/app.py` (`os.environ`), `.gitignore`
 - **Related Terms:** Cross-Origin Resource Sharing (CORS), Row-Level Security (RLS)
 - **Reference:** [The Twelve-Factor App — III. Config](https://12factor.net/config)
 
-### 31. Path Traversal (`CWE-22`) & Allowlist Resolution
+### 32. Path Traversal (`CWE-22`) & Allowlist Resolution
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** A vulnerability where user-controlled URL segments (`../`) escape an intended directory when joined to a filesystem path; prevented by strict regex slug allowlisting plus verifying `Path.resolve().is_relative_to(base_dir)`.
 - **Where in QVM:** `api/app.py` (`get_doc`, `_DOC_SLUG_RE`)
 - **Related Terms:** Schema Input Validation (Pydantic)
 - **Reference:** [OWASP Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal)
 
-### 32. Zero-Build ES Modules (ESM) & Design System Specification (`DESIGN.md`)
+### 33. Zero-Build ES Modules (ESM) & Design System Specification (`DESIGN.md`)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Shipping modular browser-native JavaScript (`<script type="module">`) alongside normative design tokens (`PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, and CSS variables `--bg-surface`, `--accent`, `--text-xs`) with zero npm bundler or external CDN, enabling instant offline execution and verifiable visual consistency.
 - **Where in QVM:** `PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, `web/index.html`, `web/styles/tokens.css`, `web/js/*.js`
 - **Related Terms:** ARIA Live Regions & Reflow (WCAG 2.2)
 - **Reference:** [MDN Web Docs — JavaScript Modules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules)
 
-### 33. ARIA Live Regions, Programmatic Labeling & Reflow (WCAG 2.2)
+### 34. ARIA Live Regions, Programmatic Labeling & Reflow (WCAG 2.2)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Web accessibility standards ensuring assistive technologies announce async results (`aria-live="polite"`), pair every input with `<label for>`, preserve visible `:focus-visible` outlines, and reflow cleanly across desktop and tablet viewports without clipping.
 - **Where in QVM:** `web/index.html`, `web/styles/layout.css`, `docs/ui-checklist.md`
 - **Related Terms:** Zero-Build ES Modules & CSS Design Tokens
 - **Reference:** [W3C WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/)
 
-### 34. `AbortController` & In-Flight Request Cancellation
+### 35. `AbortController` & In-Flight Request Cancellation
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Standard browser API pairing an `AbortController` with `fetch(..., { signal })` so slow or superseded HTTP requests can be cancelled immediately without updating stale UI state or flashing false errors.
 - **Where in QVM:** `web/js/api.js` (`requestJson`), `web/js/app.js` (`handleRun`, `handlePreflight`)
 - **Related Terms:** ARIA Live Regions & Reflow (WCAG 2.2)
 - **Reference:** [MDN Web Docs — AbortController](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)
 
-### 35. Parser Position Propagation (`propagate_positions`)
+### 36. Parser Position Propagation (`propagate_positions`)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Attaching source `(line, column)` spans to Abstract Syntax Tree nodes during grammar parsing so semantic and IR validation errors (such as unknown gates or out-of-range qubits) point to exact editor lines rather than failing without context.
 - **Where in QVM:** `src/qvm/qasm3_parser.py` (`_CACHED_PARSER`, `_node_pos`), `src/qvm/parser.py`, `src/qvm/exceptions.py` (`QVMParseError`), `api/app.py` (`_raise_parse_http_error`)
 - **Related Terms:** LALR(1) Grammar & Parser, Domain Exception Hierarchy
 - **Reference:** [Lark Parsing Toolkit — Tree Meta & Position Propagation](https://lark-parser.readthedocs.io/en/latest/classes.html#meta)
 
-### 36. Fail-Closed Auth Gate & Sanitized Error Handling (`HTTP 401` / `503`)
+### 37. Fail-Closed Auth Gate & Sanitized Error Handling (`HTTP 401` / `503`)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Denying access by default unless credentials are explicitly verified (`hmac.compare_digest`), and converting internal upstream errors (such as DNS or database failures) into generic client-safe `503 Service Unavailable` messages while logging full diagnostics server-side.
 - **Where in QVM:** `api/app.py` (`_is_remote_persistence_enabled`, `_require_persistence_auth`, `/circuits`, `/history`)
 - **Related Terms:** Row-Level Security (RLS), Twelve-Factor Configuration
 - **Reference:** [OWASP API Security Top 10 — Broken Access Control & Improper Error Handling](https://owasp.org/API-Security/)
 
-### 37. Cache-Busting (`Cache-Control: no-store`)
+### 38. Cache-Busting (`Cache-Control: no-store`)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Instructing browsers and intermediary proxies never to store or reuse HTTP responses (`Cache-Control: no-store` server-side and `fetch(..., { cache: "no-store" })` client-side) so live health probes cannot collide with cached non-CORS tab navigations or transient gateway errors (`502`/`503`).
 - **Where in QVM:** `api/app.py` (`health`), `web/js/api.js` (`api.health`, `api.pricing`)
 - **Related Terms:** Cross-Origin Resource Sharing (CORS)
 - **Reference:** [MDN Web Docs — HTTP Caching (`Cache-Control: no-store`)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control#no-store)
 
-### 38. Self-Healing Connectivity State & Fallback Probing
+### 39. Self-Healing Connectivity State & Fallback Probing
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Treating any verified HTTP response from the backend as authoritative proof of liveness and keeping a lightweight secondary probe (`/api/pricing`) behind `/health` so a single blocked or transiently failing endpoint never leaves the UI stuck in a false offline state.
 - **Where in QVM:** `web/js/api.js` (`setOnBackendAlive`), `web/js/app.js` (`markBackendOnline`, `connectBackend`)
 - **Related Terms:** Cache-Busting (`Cache-Control: no-store`), `AbortController` & In-Flight Request Cancellation
 - **Reference:** [Kubernetes / Web Client Patterns — Liveness Probes & Graceful Degradation](https://web.dev/articles/reliable-http-requests)
 
-### 39. Compute Budgets & Cooperative Cancellation (OWASP API4)
+### 40. Compute Budgets & Cooperative Cancellation (OWASP API4)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Bounding how much CPU one request may consume: validate expensive parameters up front (`422`), allow a fixed number of heavy jobs at once (`429` + `Retry-After`), stop at a wall-clock budget (`503`), and have the worker check a shared cancel flag between units of work so a client that disconnects actually stops the computation.
 - **Where in QVM:** `api/app.py` (`MAX_DM_DRIFT_DRAWS`, `_PREFLIGHT_SLOTS`, `QVM_PREFLIGHT_BUDGET_S`, `_make_preflight_checkpoint`, `_watch_disconnect`), `src/qvm/preflight.py` (`run_preflight_advisor(checkpoint=...)`)
 - **Related Terms:** `AbortController` & In-Flight Request Cancellation, Twelve-Factor Configuration
 - **Reference:** [OWASP API Security Top 10 (2023) — API4: Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/)
 
-### 40. Docs Information Architecture & Front Matter
+### 41. Docs Information Architecture & Front Matter
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Organising documentation around what readers want to do (Start here → Use the Workbench → Tutorials → Concepts → Reference) rather than around the code's module layout, with each page declaring its `title`, `group`, `order` and `status` in a small `key: value` header (front matter) that the server reads to build the sidebar.
 - **Where in QVM:** `api/app.py` (`DOC_GROUPS`, `_parse_doc`, `/api/docs`), `web/js/app.js` (`renderDocsNav`, `renderDocExtras`), `web/docs-content/*.md`
 - **Related Terms:** Executable Documentation, Build-Time Diagram Rendering
 - **Reference:** [Diátaxis — a systematic approach to technical documentation](https://diataxis.fr/)
 
-### 41. Build-Time Diagram Rendering (Graphviz → Themed Inline SVG)
+### 42. Build-Time Diagram Rendering (Graphviz → Themed Inline SVG)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Drawing diagrams once, when the docs are written, instead of in every visitor's browser: Graphviz turns a `.dot` text file into SVG, colour placeholders become CSS `var(--token)` references, and the Workbench inlines the SVG so it follows the light/dark theme with zero runtime libraries. A source hash in the SVG lets tests catch a stale build.
 - **Where in QVM:** `scripts/build_doc_diagrams.py`, `web/docs-content/diagrams/`, `web/js/docs-history.js` (`hydrateDiagrams`)
 - **Related Terms:** Zero-Build ES Modules, Docs Information Architecture & Front Matter
 - **Reference:** [Graphviz — DOT language](https://graphviz.org/doc/info/lang.html)
 
-### 42. Executable Documentation (Docs-as-Tests)
+### 43. Executable Documentation (Docs-as-Tests)
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** Treating the examples and numbers in documentation as test cases: every runnable code block is executed and every quoted result is recomputed in CI, so the docs fail the build instead of silently going out of date.
 - **Where in QVM:** `tests/test_docs_content.py`, `tests/test_docs_tutorials.py`, `tests/test_docs_concepts.py` (also checks every API route and request field is documented)
 - **Related Terms:** Scientific Integrity (zero fabricated metrics), Docs Information Architecture & Front Matter
 - **Reference:** [Python docs — doctest: test interactive examples](https://docs.python.org/3/library/doctest.html)
 
-### 43. Content Security Policy (CSP), Security Headers & API-Origin Allowlist
+### 44. Content Security Policy (CSP), Security Headers & API-Origin Allowlist
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** HTTP response headers that tell the browser what a page may do. The Workbench's CSP allows scripts only from its own origin and network calls only to its own server, a local dev server or the hosted API. `nosniff`, `Referrer-Policy`, `X-Frame-Options` and `Permissions-Policy` close common side doors. The `?api=` override accepts only loopback or same-origin hosts, so a crafted link cannot send a user's circuits elsewhere.
 - **Where in QVM:** `api/app.py` (`WORKBENCH_CSP`, `_security_headers`), `web/vercel.json` (`headers`), `web/js/api.js` (`isAllowedApiOverride`), `tests/test_web_js.py`
 - **Related Terms:** Cross-Origin Resource Sharing (CORS), Fail-Closed Auth Gate & Sanitized Error Handling
 - **Reference:** [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/)
 
-### 44. Stale-Response Race & Latest-Wins Guard
+### 45. Stale-Response Race & Latest-Wins Guard
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** When a view starts a network request and the user navigates away before it returns, the late response can overwrite whatever is now on screen. A latest-wins guard gives each render a token and, after every `await`, drops the result unless it is still the newest render and the view is still the one the user wants.
 - **Where in QVM:** `web/js/docs-history.js` (`renderHistoryView`, `historyRenderToken`), `web/js/app.js` (`historyTabIsOpen`)
 - **Related Terms:** `AbortController` & In-Flight Request Cancellation, Self-Healing Connectivity State & Fallback Probing
 - **Reference:** [MDN: AbortController and avoiding race conditions with fetch](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)
 
-### 45. Cross-Language Parity Test
+### 46. Cross-Language Parity Test
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** When the browser re-implements a server formula so a control can respond instantly (here: error curves and vendor prices under a slider), a test runs both implementations on the same inputs and requires identical answers. Without it, the slider and the server-side table could quietly disagree after either side changes.
 - **Where in QVM:** `tests/test_web_js.py` (`test_shot_explorer_rmse_matches_python_at_every_shot_count`, `test_shot_explorer_price_matches_the_cost_engine_for_every_vendor`), `web/js/shot-slider.js`
 - **Related Terms:** Regression Test, Executable Documentation (Docs-as-Tests)
 - **Reference:** [Martin Fowler — Contract Test](https://martinfowler.com/bliki/ContractTest.html)
 
-### 46. URL-Fragment Sharing & Allowlisted Deserialization
+### 47. URL-Fragment Sharing & Allowlisted Deserialization
 - **Domain:** Software Engineering / Security
 - **Plain-English Definition:** A share link stores the circuit and settings after the `#` (the *fragment*), which browsers never send to a server, so sharing needs no database and leaks nothing to logs. Because anyone can craft such a link, opening it treats the content as untrusted: only allowlisted settings with in-range values are applied, select values must match an existing option, and the decompressed size is capped so a tiny link cannot expand into megabytes (a *decompression bomb*).
 - **Where in QVM:** `web/js/share.js` (`encodeShare`, `decodeShare`, `sanitizeSettings`, `SHARE_SETTINGS`), `web/js/app.js` (`loadSharedLink`, `captureStudioSettings`)

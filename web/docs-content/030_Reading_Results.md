@@ -74,6 +74,18 @@ The **Circuit Diagram** panel has two views:
 
 In the diagram, **amber boxes with an ×** are SWAPs added by routing, boxes with a number underneath are rotation gates with their angle, and a small `if c[1]=1` label marks a gate that only runs when a classical bit has that value.
 
+## Step through a circuit
+
+The outcome chart only shows the end result. **Step through**, above the circuit diagram, shows what happens on the way: the state after every column of the diagram, on the ideal simulator.
+
+- Drag the slider, use the arrow keys on it, or press **Prev** / **Next**. A line on the diagram marks where you are; the columns to its left have been applied.
+- **Amplitudes** shows every basis state: bar height is the probability, colour is the phase (the angle of the complex amplitude), and the list underneath gives the exact numbers.
+- **Each qubit on its own** draws one *Bloch sphere* per qubit. Straight up is $|0\rangle$, straight down is $|1\rangle$, and points on the equator are equal mixes that differ only in phase. The arrow's length tells you whether the qubit has a state of its own: length 1 means yes, shorter means it is entangled with the others, and 0 means it carries no information by itself.
+
+For the Bell circuit that opens the Workbench, `q[0]`'s arrow swings from straight up to the equator after the `h` (x = 1.00), and after the `cx` both arrows shrink to length **0.00**, although the amplitudes are still a clean 50/50 between |00⟩ and |11⟩.
+
+Step-through works on circuits of up to 6 qubits and 200 columns, without mid-circuit measurements or classical conditions. Measurements at the end are drawn but not applied, so the last step is the state just before you measure. Editing the circuit closes it.
+
 ## Other things you may see
 
 - **Classical Memory** (under the chart) - the classical bits after one example run, for example `c=[1,0]` meaning `c[0]=1` and `c[1]=0`.
