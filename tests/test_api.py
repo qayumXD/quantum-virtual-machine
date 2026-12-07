@@ -755,3 +755,25 @@ def test_non_ascii_bearer_token_is_401_not_500(monkeypatch):
     monkeypatch.setenv("QVM_API_TOKEN", "s3cret-token")
     resp = client.get("/history", headers={"Authorization": "Bearer café".encode("latin-1")})
     assert resp.status_code == 401
+
+
+def test_security_headers_and_workbench_csp():
+    """Audit L6: security headers everywhere; a strict-script CSP on the Workbench pages."""
+    import json
+    from pathlib import Path
+
+    from api.app import WORKBENCH_CSP
+
+    health = client.get("/health")
+    assert health.headers["x-content-type-options"] == "nosniff"
+    assert health.headers["referrer-policy"] == "no-referrer"
+    assert health.headers["x-frame-options"] == "DENY"
+    assert "content-security-policy" not in health.headers
+    page = client.get("/web/index.html")
+    assert page.status_code == 200
+    csp = page.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp and "'unsafe-eval'" not in csp
+    # The Vercel deployment must send the very same policy.
+    vercel = json.loads((Path(__file__).resolve().parent.parent / "web" / "vercel.json").read_text())
+    sent = {h["key"]: h["value"] for h in vercel["headers"][0]["headers"]}
+    assert sent["Content-Security-Policy"] == WORKBENCH_CSP

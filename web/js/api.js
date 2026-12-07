@@ -1,9 +1,31 @@
 // web/js/api.js — Zero-dependency FastAPI client with structured line/col parse diagnostics
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]); // CSP connect-src cannot express IPv6 literals
+
+/**
+ * Accept a `?api=` override only for a local server (loopback) or this page's own origin.
+ * A crafted link can otherwise point the Workbench at someone else's server, which would
+ * receive every circuit you run and could show forged results (audit M11).
+ */
+export function isAllowedApiOverride(value, pageOrigin) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.username || url.password) return false;
+  return LOOPBACK_HOSTS.has(url.hostname) || url.origin === pageOrigin;
+}
+
 export function resolveApiBase() {
   const params = new URLSearchParams(window.location.search);
   const override = params.get("api");
-  if (override) return override.replace(/\/$/, "");
+  if (override) {
+    if (isAllowedApiOverride(override, window.location.origin)) return override.replace(/\/$/, "");
+    console.warn(`Ignoring ?api=${override}: only local (localhost / 127.0.0.1) or same-origin API servers are allowed.`);
+  }
   if (window.QVM_API_URL) return String(window.QVM_API_URL).replace(/\/$/, "");
   if (window.location.hostname.endsWith("vercel.app")) {
     return "https://quantum-virtual-machine.onrender.com";

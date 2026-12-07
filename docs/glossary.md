@@ -296,3 +296,11 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `tests/test_docs_content.py`, `tests/test_docs_tutorials.py`, `tests/test_docs_concepts.py` (also checks every API route and request field is documented)
 - **Related Terms:** Scientific Integrity (zero fabricated metrics), Docs Information Architecture & Front Matter
 - **Reference:** [Python docs — doctest: test interactive examples](https://docs.python.org/3/library/doctest.html)
+
+### 42. Content Security Policy (CSP), Security Headers & API-Origin Allowlist
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** HTTP response headers that tell the browser what a page may do. The Workbench's CSP allows scripts only from its own origin and network calls only to its own server, a local dev server or the hosted API. `nosniff`, `Referrer-Policy`, `X-Frame-Options` and `Permissions-Policy` close common side doors. The `?api=` override accepts only loopback or same-origin hosts, so a crafted link cannot send a user's circuits elsewhere.
+- **Where in QVM:** `api/app.py` (`WORKBENCH_CSP`, `_security_headers`), `web/vercel.json` (`headers`), `web/js/api.js` (`isAllowedApiOverride`), `tests/test_web_js.py`
+- **Related Terms:** Cross-Origin Resource Sharing (CORS), Fail-Closed Auth Gate & Sanitized Error Handling
+- **Reference:** [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/)
+

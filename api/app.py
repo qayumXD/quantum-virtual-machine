@@ -271,6 +271,41 @@ app.add_middleware(
     expose_headers=["X-QVM-Error-Line", "X-QVM-Error-Col"],
 )
 
+# Content-Security-Policy for the Workbench pages (audit L6, OWASP A05). Scripts are strictly
+# same-origin; inline style attributes are allowed because generated SVG/HTML uses them. API calls
+# may go to this server, a local dev server, or the hosted API (same list as web/vercel.json).
+WORKBENCH_CSP = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self' http://localhost:* http://127.0.0.1:* https://quantum-virtual-machine.onrender.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+}
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    # Only the Workbench gets the CSP; FastAPI's /docs and /redoc pages load their own CDN assets.
+    if request.url.path.startswith("/web"):
+        response.headers.setdefault("Content-Security-Policy", WORKBENCH_CSP)
+    return response
+
 # Mount zero-build static web UI (prefer web/index.html; fallback to web/out)
 _web_root = _REPO_ROOT / "web"
 _web_out = _web_root / "out"

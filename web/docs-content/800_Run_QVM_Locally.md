@@ -31,6 +31,8 @@ Then open **http://127.0.0.1:8000/web/** in your browser. There is nothing to bu
 
 The footer of the Workbench shows which API it is talking to, for example `API: http://127.0.0.1:8000`.
 
+To point a Workbench page at a different local server, add `?api=http://127.0.0.1:8001` to its address. For safety, only `localhost`, `127.0.0.1` or the page's own site are accepted. Any other address is ignored, so a link someone sends you cannot redirect your circuits to their server.
+
 ## Server settings
 
 All settings are environment variables, so you never edit code to change them:
