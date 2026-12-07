@@ -54,6 +54,8 @@ const $ = (id) => document.getElementById(id);
 // Opt-in "realistic noise" profile used by the ideal → noisy step (drift-aware 5Q device).
 const REALISTIC_NOISE = { device: "fake_5q_drifting", engine: "density_matrix", maxDmQubits: 8 };
 
+const historyTabIsOpen = () => state.mode === "docs" && state.docTab === "history";
+
 function announce(text) {
   const el = $("aria-announcer");
   if (el) el.textContent = text;
@@ -873,7 +875,7 @@ function setMode(mode) {
     $("btn-preflight").classList.toggle("is-hidden", mode === "preflight");
     renderActiveTopologyGraph();
   } else if (state.docTab === "history") {
-    renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
   } else if (!state.activeDocSlug && state.docs.length) {
     openDoc(state.docs[0].slug);
   }
@@ -1190,7 +1192,7 @@ async function init() {
       $("docs-nav-list").classList.toggle("is-hidden", isHist);
       $("btn-clear-local-history").classList.toggle("is-hidden", !isHist);
       if (isHist) {
-        renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+        renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
       } else if (state.activeDocSlug) {
         openDoc(state.activeDocSlug);
       } else if (state.docs.length) {
@@ -1201,7 +1203,7 @@ async function init() {
 
   $("btn-clear-local-history").addEventListener("click", () => {
     clearLocalHistory();
-    renderHistoryView($("docs-reader-title"), $("docs-reader-body"));
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
     addLog("Cleared local browser run history.", "info");
   });
 

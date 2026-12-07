@@ -432,7 +432,15 @@ export function renderSafeMarkdown(mdText) {
   return out.join("\n");
 }
 
-export async function renderHistoryView(readerTitleEl, readerBodyEl) {
+let historyRenderToken = 0;
+
+/**
+ * Render the History tab. `isStillWanted` is checked after the network round-trip so a slow
+ * `/history` response cannot overwrite a docs page the user opened meanwhile (audit M10);
+ * a newer call also supersedes an older one still waiting.
+ */
+export async function renderHistoryView(readerTitleEl, readerBodyEl, { isStillWanted = () => true } = {}) {
+  const token = ++historyRenderToken;
   readerTitleEl.textContent = "Run History (Local Browser Storage)";
   const localRuns = loadLocalHistory();
   let remoteRuns = [];
@@ -452,6 +460,7 @@ export async function renderHistoryView(readerTitleEl, readerBodyEl) {
         ? "Local browser storage active (remote sync requires an API token)."
         : "Local browser storage active (remote history store unavailable).";
   }
+  if (token !== historyRenderToken || !isStillWanted()) return;
 
   const combined = [...localRuns, ...remoteRuns];
   if (!combined.length) {

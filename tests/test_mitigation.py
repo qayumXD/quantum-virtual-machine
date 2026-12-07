@@ -133,6 +133,33 @@ def test_apply_zne_both_scaling_modes_and_readout_mitigation_on_h2():
     assert abs(zne_with_rem - exact) < 1e-4
 
 
+
+@pytest.mark.parametrize("model", ["linear", "richardson", "exponential"])
+def test_zne_fit_params_reproduce_the_extrapolated_value(model):
+    """The returned fit is the curve that produced the λ=0 estimate, so a chart can draw it."""
+    _, _, qc_opt, _ = _h2_hamiltonian_and_opt()
+    H = _h2_hamiltonian_and_opt()[0]
+    nm = DeviceBackend.fake_5q_device().to_noise_model()
+    res = apply_zne(
+        qc_opt, H, Simulator(), nm, [1.0, 3.0, 5.0],
+        scale_method="folding", extrapolation=model, mitigate_readout=True, return_details=True,
+    )
+    params = np.asarray(res.fit_params)
+    if res.fit_model == "exponential":
+        c, a, b = params
+        model_at = lambda x: c + a * np.exp(-b * x)  # noqa: E731
+    else:
+        assert res.fit_model == "polynomial"
+        model_at = lambda x: np.polyval(params, x)  # noqa: E731
+    assert model_at(0.0) == pytest.approx(res.mitigated_value, abs=1e-9)
+    # Linear and exponential are least-squares fits; Richardson interpolates every point exactly.
+    if model == "richardson":
+        for x, y in zip(res.effective_scales, res.expectation_values):
+            assert model_at(x) == pytest.approx(y, abs=1e-9)
+    if model == "exponential":
+        assert res.fit_model == "exponential" and len(params) == 3
+
+
 def test_readout_mitigator_counts_and_symmetry_postselect():
     counts = {"01": 450, "10": 450, "00": 50, "11": 50}
     filtered, surv = verify_symmetry_postselect(counts, "ZZ", expected_eigenvalue=-1)

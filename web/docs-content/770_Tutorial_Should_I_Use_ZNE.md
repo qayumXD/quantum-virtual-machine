@@ -44,7 +44,9 @@ The **Expectation ⟨H⟩** card now shows two numbers:
 | Raw noisy value | −1.8157 | 0.0416 too high |
 | ZNE-mitigated value | **−1.8579** | 0.0006 too low |
 
-The **Zero-Noise Extrapolation (ZNE) Fit** chart below the circuit shows the three measured points, at noise ×1, ×2 and ×3 (−1.8486, −1.8483 and −1.8316 Ha), and the curve extrapolated to zero. These points are already corrected for readout errors, because **Readout REM** is on by default, which is why the ×1 point is lower than the raw value.
+The **Zero-Noise Extrapolation (ZNE) Fit** chart below the circuit shows the three measured points, at noise ×1, ×2 and ×3 (−1.8486, −1.8483 and −1.8316 Ha), and the fitted exponential curve that is read off at zero noise. A dashed line marks the noise-free value of the same circuit, **−1.8573 Ha**, so you can see how close the extrapolation lands. These points are already corrected for readout errors, because **Readout REM** is on by default, which is why the ×1 point is lower than the raw value.
+
+The chart's x-axis reads λ = 1.00, 1.17 and 3.00, not 1, 2 and 3. Folding can only repeat whole gates, and this circuit has just three of them, so "fold half the gates" for ×2 adds less noise than asked for. QVM reports the noise scale each folded circuit actually reached and fits the curve to those values.
 
 > [!NOTE]
 > QVM computes these noisy values exactly, so the chart shows no shot-to-shot scatter. On real hardware each point carries shot noise, and that is exactly what decides whether ZNE is worth it.

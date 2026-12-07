@@ -77,5 +77,5 @@ In the diagram, **amber boxes with an ×** are SWAPs added by routing, boxes wit
 ## Other things you may see
 
 - **Classical Memory** (under the chart) - the classical bits after one example run, for example `c=[1,0]` meaning `c[0]=1` and `c[1]=0`.
-- **Zero-Noise Extrapolation (ZNE) Fit** - appears when ZNE is switched on for a noisy run with an observable. It plots the measured value at each amplified noise level and the curve extrapolated back to zero noise.
+- **Zero-Noise Extrapolation (ZNE) Fit** - appears when ZNE is switched on for a noisy run with an observable. It plots the measured value at each amplified noise level, the fitted curve (the same model that produced the mitigated value) extrapolated back to zero noise, and a dashed line at the noise-free value the extrapolation is trying to reach. The caption shows the error before and after mitigation.
 - **Warnings** - an amber list above the cards, for example when a circuit cannot be exported to OpenQASM 2.

@@ -487,6 +487,10 @@ class ZNEResult:
     variance_amplification: float
     readout_mitigated: bool
     shots_per_scale: List[int]
+    # The fitted model, so plots can draw the real curve: "polynomial" (numpy.polyfit
+    # coefficients, highest degree first) or "exponential" ([c, a, b] for c + a*exp(-b*x)).
+    fit_model: Optional[str] = None
+    fit_params: Optional[List[float]] = None
 
 
 def _mc_expectation_with_readout(
@@ -675,11 +679,13 @@ def apply_zne(
         values.append(float(val))
 
     if extrapolation == "linear":
-        mitigated_val, _ = extrapolate_linear(effective_scales, values)
+        mitigated_val, fit = extrapolate_linear(effective_scales, values)
     elif extrapolation == "richardson":
-        mitigated_val, _ = extrapolate_richardson(effective_scales, values)
+        mitigated_val, fit = extrapolate_richardson(effective_scales, values)
     else:
-        mitigated_val, _ = extrapolate_exponential(effective_scales, values)
+        mitigated_val, fit = extrapolate_exponential(effective_scales, values)
+    # extrapolate_exponential falls back to a straight line when the exponential fit fails.
+    fit_model = "exponential" if (extrapolation == "exponential" and len(fit) == 3) else "polynomial"
 
     if not return_details:
         return float(mitigated_val)
@@ -696,6 +702,8 @@ def apply_zne(
         variance_amplification=gamma_var,
         readout_mitigated=mitigator is not None,
         shots_per_scale=shot_budget,
+        fit_model=fit_model,
+        fit_params=[float(x) for x in fit],
     )
 
 

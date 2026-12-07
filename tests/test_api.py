@@ -203,6 +203,15 @@ def test_run_density_matrix_with_risk_fsabre_and_zne():
     assert data["zne_details"] is not None
     assert data["help_vs_harm"] is not None
 
+    zd = data["zne_details"]
+    assert zd["fit_model"] == "exponential" and len(zd["fit_params"]) == 3
+    c, a, b = zd["fit_params"]
+    assert c + a == pytest.approx(zd["mitigated_value"], abs=1e-9)
+    # ideal_value is the noise-free <H> of the same circuit: <ZZ> + <XX> = 2 for a Bell pair.
+    ideal = client.post("/run", json={**payload, "device_backend": None, "enable_zne": False}).json()
+    assert zd["ideal_value"] == pytest.approx(2.0, abs=1e-9)
+    assert zd["ideal_value"] == pytest.approx(ideal["expectation_value"], abs=1e-9)
+
 
 def test_preflight_endpoint():
     payload = {

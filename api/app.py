@@ -990,6 +990,10 @@ def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
                     "variance_amplification": float(z_res.variance_amplification),
                     "readout_mitigated": bool(z_res.readout_mitigated),
                     "shots_per_scale": list(z_res.shots_per_scale),
+                    "fit_model": z_res.fit_model,
+                    "fit_params": z_res.fit_params,
+                    # Noise-free <H> of the same routed circuit: the target ZNE is trying to reach.
+                    "ideal_value": float(sv_sim.expectation_value(qc, phys_obs, seed=req.seed)),
                 }
                 help_vs_harm = evaluate_zne_help_vs_harm(
                     qc,

@@ -74,7 +74,7 @@ The Workbench sends its own values for these fields, for example `risk_fsabre`, 
 | `logical_operations`, `transpiled_operations` | The circuit before and after routing |
 | `routing_layout` | Final placement: your qubit → chip qubit |
 | `nqubits`, `logical_nqubits` | Simulated and logical qubit counts |
-| `expectation_value`, `mitigated_expectation`, `zne_details` | ⟨H⟩ raw, after ZNE, and the ZNE points |
+| `expectation_value`, `mitigated_expectation`, `zne_details` | ⟨H⟩ raw, after ZNE, and the ZNE points. `zne_details` also has `fit_model` (`polynomial` or `exponential`), `fit_params` (polynomial coefficients highest power first, or `[c, a, b]` for c + a·e^(−b·λ)) and `ideal_value`, the noise-free ⟨H⟩ of the same circuit |
 | `esp_estimate` | Estimated success probability (`null` for ideal runs) |
 | `noise_summary` | Description of the active noise (`null` if ideal) |
 | `help_vs_harm`, `cost_analysis` | ZNE advice and cloud prices |

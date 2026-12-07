@@ -69,3 +69,37 @@ def test_resolve_api_base_ignores_external_override_and_warns():
         search="?api=http://localhost:8011/",
     )
     assert out == {"base": "http://localhost:8011"}
+
+
+def test_zne_chart_model_matches_numpy_and_draws_the_fitted_curve():
+    """Audit M8: the ZNE chart plots the fitted model, not straight lines between the points."""
+    import numpy as np
+
+    poly = [0.05, -0.4, 1.9]  # numpy.polyfit order: highest degree first
+    expo = [0.2, 1.7, 0.35]  # c + a * exp(-b * x)
+    out = run_node(
+        f"""
+        const {{ zneModelValue, renderZneCurveSvg }} = await import("./web/js/charts-svg.js");
+        const xs = [0, 1, 2.5];
+        const container = {{ innerHTML: "" }};
+        renderZneCurveSvg(container, {{
+          effective_scales: [1, 3, 5], expectation_values: [1.55, 0.94, 0.55], mitigated_value: 1.9,
+          extrapolation: "richardson", fit_model: "polynomial", fit_params: {json.dumps(poly)},
+          ideal_value: 2.0, variance_amplification: 4.1, shots_per_scale: [400, 300, 300],
+        }});
+        const pts = container.innerHTML.match(/<polyline points="([^"]+)"/)[1].trim().split(" ");
+        console.log(JSON.stringify({{
+          poly: xs.map((x) => zneModelValue("polynomial", {json.dumps(poly)}, x)),
+          expo: xs.map((x) => zneModelValue("exponential", {json.dumps(expo)}, x)),
+          missing: Number.isNaN(zneModelValue("polynomial", null, 1)),
+          curvePoints: pts.length,
+          hasIdeal: container.innerHTML.includes("ideal 2.0000"),
+        }}));
+        """
+    )
+    xs = np.array([0, 1, 2.5])
+    assert out["poly"] == pytest.approx(np.polyval(poly, xs).tolist(), abs=1e-12)
+    assert out["expo"] == pytest.approx((expo[0] + expo[1] * np.exp(-expo[2] * xs)).tolist(), abs=1e-12)
+    assert out["missing"] is True
+    assert out["curvePoints"] == 61  # sampled model curve, not the 4-point zig-zag
+    assert out["hasIdeal"] is True

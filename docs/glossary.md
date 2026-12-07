@@ -57,8 +57,8 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 
 ### 8. Zero-Noise Extrapolation (ZNE) & Unitary Gate Folding
 - **Domain:** Quantum / Numerical
-- **Plain-English Definition:** Intentionally amplifying circuit noise by inserting redundant inverse-gate pairs ($U \to U U^\dagger U$) at multiple scale factors and fitting a curve back to the zero-noise intercept ($\lambda = 0$).
-- **Where in QVM:** `src/qvm/mitigation.py` (`fold_circuit_local`, `fold_circuit_global`, `apply_zne`)
+- **Plain-English Definition:** Intentionally amplifying circuit noise by inserting redundant inverse-gate pairs ($U \to U U^\dagger U$) at multiple scale factors and fitting a curve back to the zero-noise intercept ($\lambda = 0$). `ZNEResult.fit_model` / `fit_params` return the fitted curve itself, so the Workbench chart draws the model that produced the estimate rather than straight lines between the points.
+- **Where in QVM:** `src/qvm/mitigation.py` (`fold_circuit_local`, `fold_circuit_global`, `apply_zne`, `ZNEResult.fit_params`), `web/js/charts-svg.js` (`renderZneCurveSvg`, `zneModelValue`)
 - **Related Terms:** OLS Variance Amplification, Readout Error Mitigation (REM)
 - **Reference:** [Giurgica-Tiron et al., *Digital Zero Noise Extrapolation for Quantum Error Mitigation* (IEEE QCE 2020)](https://arxiv.org/abs/2005.10921)
 
@@ -304,3 +304,9 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Related Terms:** Cross-Origin Resource Sharing (CORS), Fail-Closed Auth Gate & Sanitized Error Handling
 - **Reference:** [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/)
 
+### 43. Stale-Response Race & Latest-Wins Guard
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** When a view starts a network request and the user navigates away before it returns, the late response can overwrite whatever is now on screen. A latest-wins guard gives each render a token and, after every `await`, drops the result unless it is still the newest render and the view is still the one the user wants.
+- **Where in QVM:** `web/js/docs-history.js` (`renderHistoryView`, `historyRenderToken`), `web/js/app.js` (`historyTabIsOpen`)
+- **Related Terms:** `AbortController` & In-Flight Request Cancellation, Self-Healing Connectivity State & Fallback Probing
+- **Reference:** [MDN: AbortController and avoiding race conditions with fetch](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)

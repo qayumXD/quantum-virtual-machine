@@ -172,6 +172,10 @@ def test_tutorial_7_zne():
     assert "| ZNE-mitigated value | **−1.8579** |" in text and "| Raw noisy value | −1.8157 |" in text
     pts = [f"{v:.4f}".replace("-", "−") for v in d["zne_details"]["expectation_values"]]
     assert pts == ["−1.8486", "−1.8483", "−1.8316"] and "(−1.8486, −1.8483 and −1.8316 Ha)" in text
+    assert d["zne_details"]["fit_model"] == "exponential"
+    assert [f"{x:.2f}" for x in d["zne_details"]["effective_scales"]] == ["1.00", "1.17", "3.00"]
+    assert "λ = 1.00, 1.17 and 3.00" in text
+    assert f"{d['zne_details']['ideal_value']:.4f}" == "-1.8573" and "**−1.8573 Ha**" in text
     for shots, raw, zne, advice in ((500, "0.0480", "0.0536", "RAW_EQUAL_BUDGET_BETTER"), (2000, "0.0451", "0.0272", "APPLY_REM_AND_ZNE")):
         h = _ui_preflight(code, settings, shots=shots)["help_vs_harm"]
         assert h["verdict"] == advice and h["total_shots"] == shots

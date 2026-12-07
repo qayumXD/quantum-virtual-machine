@@ -12,5 +12,6 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 - **An observable longer than the circuit returns HTTP 400** with a clear message, instead of 500.
 
 ### Added
+- `POST /run` `zne_details` now includes `fit_model`, `fit_params` and `ideal_value`; the Workbench ZNE chart draws the fitted curve and the noise-free value.
 - `POST /compare-routing` (paired Router A/B comparison) and `POST /run` fields `logical_probabilities`, `logical_counts` and `probability_trajectories`.
 - Pre-Flight compute limits: `drift_mode="dm"` is capped at 30 draws (422); one job at a time per server (429); a wall-clock budget (503); and cancellation when the client disconnects.

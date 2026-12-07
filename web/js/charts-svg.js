@@ -138,6 +138,16 @@ export function renderDistributionChart(container, runData, mode = "probs", regi
   container.innerHTML = svg + tailNote;
 }
 
+/** Value of the fitted ZNE model at noise scale x ("polynomial": coefficients highest first). */
+export function zneModelValue(model, params, x) {
+  if (!Array.isArray(params) || !params.length) return NaN;
+  if (model === "exponential" && params.length === 3) {
+    const [c, a, b] = params.map(Number);
+    return c + a * Math.exp(-b * x);
+  }
+  return params.map(Number).reduce((acc, coef) => acc * x + coef, 0); // Horner's rule
+}
+
 export function renderZneCurveSvg(container, zneDetails) {
   if (!zneDetails || !zneDetails.effective_scales?.length) {
     container.innerHTML = "";
@@ -147,59 +157,90 @@ export function renderZneCurveSvg(container, zneDetails) {
   const scales = zneDetails.effective_scales.map(Number);
   const vals = zneDetails.expectation_values.map(Number);
   const y0 = Number(zneDetails.mitigated_value);
+  const ideal = zneDetails.ideal_value != null ? Number(zneDetails.ideal_value) : null;
+  const hasModel = Array.isArray(zneDetails.fit_params) && zneDetails.fit_params.length > 0;
 
-  const allX = [0, ...scales];
-  const allY = [y0, ...vals];
-  const xMax = Math.max(...allX, 3.0) * 1.08;
+  const xMax = Math.max(...scales, 3.0) * 1.08;
+  // Sample the fitted curve so the plot shows the model that produced the λ=0 estimate (audit M8).
+  const curve = hasModel
+    ? Array.from({ length: 61 }, (_, i) => {
+        const x = (xMax * i) / 60;
+        return [x, zneModelValue(zneDetails.fit_model, zneDetails.fit_params, x)];
+      }).filter(([, y]) => Number.isFinite(y))
+    : [];
+  const allY = [y0, ...vals, ...(ideal != null ? [ideal] : []), ...curve.map(([, y]) => y)];
   const yMinRaw = Math.min(...allY);
   const yMaxRaw = Math.max(...allY);
-  const span = Math.max(0.08, yMaxRaw - yMinRaw);
-  const yMin = yMinRaw - span * 0.2;
-  const yMax = yMaxRaw + span * 0.2;
+  const span = Math.max(0.02, yMaxRaw - yMinRaw);
+  const step = niceStep(span * 1.2, 4);
+  const yMin = Math.floor((yMinRaw - span * 0.1) / step) * step;
+  const yMax = Math.ceil((yMaxRaw + span * 0.1) / step) * step;
 
   const w = 620;
-  const h = 190;
-  const padL = 56;
+  const h = 210;
+  const padL = 62;
   const padR = 24;
   const padT = 20;
-  const padB = 34;
+  const padB = 40;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
   const sx = (x) => padL + (x / xMax) * plotW;
   const sy = (y) => padT + ((yMax - y) / (yMax - yMin)) * plotH;
+  const decimals = step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
 
-  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="190" role="img" aria-label="ZNE extrapolation plot from noise scales back to zero noise">`;
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Zero-noise extrapolation: measured values at noise scales ${scales.map((x) => x.toFixed(1)).join(", ")}, fitted ${escapeHtml(zneDetails.fit_model || zneDetails.extrapolation)} curve, and the extrapolated value at zero noise">`;
 
-  // Zero-noise vertical axis
+  // y-axis grid and tick labels
+  for (let y = yMin; y <= yMax + step / 2; y += step) {
+    const py = sy(y);
+    svg += `<line x1="${padL}" y1="${py.toFixed(1)}" x2="${w - padR}" y2="${py.toFixed(1)}" stroke="var(--border-subtle)" stroke-dasharray="3 3" />`;
+    svg += `<text x="${padL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10">${y.toFixed(decimals)}</text>`;
+  }
+  // Zero-noise vertical axis and baseline
   svg += `<line x1="${sx(0)}" y1="${padT}" x2="${sx(0)}" y2="${padT + plotH}" stroke="var(--good)" stroke-dasharray="4 3" stroke-width="1.5" />`;
   svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--border-control)" />`;
 
-  // Extrapolation connecting line
-  const pts = [[0, y0], ...scales.map((s, i) => [s, vals[i]])].sort((a, b) => a[0] - b[0]);
-  const poly = pts.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(" ");
-  svg += `<polyline points="${poly}" fill="none" stroke="var(--accent-text)" stroke-width="2" stroke-dasharray="5 3" />`;
+  // Noise-free reference: the value ZNE is trying to recover
+  if (ideal != null) {
+    svg += `<line x1="${padL}" y1="${sy(ideal).toFixed(1)}" x2="${w - padR}" y2="${sy(ideal).toFixed(1)}" stroke="var(--cyan)" stroke-width="1.5" stroke-dasharray="7 4" />`;
+    svg += `<text x="${w - padR}" y="${(sy(ideal) - 5).toFixed(1)}" text-anchor="end" fill="var(--cyan)" font-family="var(--font-mono)" font-size="10">ideal ${ideal.toFixed(4)}</text>`;
+  }
 
-  // Measured scale points
+  // Fitted model curve (falls back to joining the points if no model was returned)
+  const line = hasModel && curve.length > 1 ? curve : [[0, y0], ...scales.map((s, i) => [s, vals[i]])].sort((a, b) => a[0] - b[0]);
+  svg += `<polyline points="${line.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--accent-text)" stroke-width="2" />`;
+
+  // Measured scale points. Labels of points closer than ~44 px go below the point / on a
+  // second axis row, so nearby scales (e.g. λ=1.00 and 1.17) stay readable.
+  let lastLabelX = -Infinity;
+  let crowded = false;
   scales.forEach((s, i) => {
     const cx = sx(s);
     const cy = sy(vals[i]);
+    crowded = cx - lastLabelX < 44 ? !crowded : false;
+    lastLabelX = cx;
     svg += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--accent)" stroke="var(--bg-surface)" stroke-width="1.5" />`;
-    svg += `<text x="${cx}" y="${cy - 9}" text-anchor="middle" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="10">${vals[i].toFixed(3)}</text>`;
-    svg += `<text x="${cx}" y="${padT + plotH + 16}" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10">λ=${s.toFixed(2)}</text>`;
+    svg += `<text x="${cx}" y="${crowded ? cy + 17 : cy - 9}" text-anchor="middle" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="10">${vals[i].toFixed(3)}</text>`;
+    svg += `<text x="${cx}" y="${padT + plotH + (crowded ? 29 : 16)}" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10">λ=${s.toFixed(2)}</text>`;
   });
 
-  // Zero-noise extrapolated point
+  // Zero-noise extrapolated point; its label sits on the side away from the ideal line.
   const zx = sx(0);
   const zy = sy(y0);
+  const labelY = ideal == null ? zy + 4 : sy(ideal) < zy ? zy + 18 : zy - 10;
   svg += `<circle cx="${zx}" cy="${zy}" r="6.5" fill="var(--good)" stroke="var(--bg-surface)" stroke-width="2" />`;
-  svg += `<text x="${zx + 10}" y="${zy + 4}" text-anchor="start" fill="var(--good)" font-family="var(--font-mono)" font-size="11" font-weight="700">λ=0: ${y0.toFixed(4)}</text>`;
+  svg += `<text x="${zx + 10}" y="${labelY.toFixed(1)}" text-anchor="start" fill="var(--good)" font-family="var(--font-mono)" font-size="11" font-weight="700">λ=0: ${y0.toFixed(4)}</text>`;
   svg += `<text x="${zx}" y="${padT + plotH + 16}" text-anchor="middle" fill="var(--good)" font-family="var(--font-mono)" font-size="10" font-weight="700">0.0</text>`;
 
   svg += `</svg>`;
 
   const shotsInfo = zneDetails.shots_per_scale?.length
-    ? ` · Shots/scale: [${zneDetails.shots_per_scale.join(", ")}]`
+    ? ` · shots per scale: ${zneDetails.shots_per_scale.join(" / ")}`
     : "";
-  container.innerHTML = `${svg}<div class="mono-muted" style="margin-top:6px;">Model: <strong>${escapeHtml(zneDetails.extrapolation)}</strong> · OLS Γ = ${Number(zneDetails.variance_amplification).toFixed(2)}×${escapeHtml(shotsInfo)}</div>`;
+  const gap =
+    ideal != null
+      ? ` · distance from noise-free: λ=${scales[0].toFixed(2)} point ${Math.abs(vals[0] - ideal).toFixed(4)} → λ=0 estimate ${Math.abs(y0 - ideal).toFixed(4)}`
+      : "";
+  container.innerHTML = `${svg}<p class="dist-tail-note">Fitted ${escapeHtml(zneDetails.fit_model === "exponential" ? "exponential" : zneDetails.extrapolation)} model (solid), exact noisy values without shot noise (dots), noise-free value (dashed)${escapeHtml(gap)}${escapeHtml(shotsInfo)} · Γ = ${Number(zneDetails.variance_amplification).toFixed(2)}</p>`;
 }
