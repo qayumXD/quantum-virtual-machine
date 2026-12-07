@@ -12,6 +12,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 - **An observable longer than the circuit returns HTTP 400** with a clear message, instead of 500.
 
 ### Added
+- **Share link** and **Pre-Flight report** tabs in Export: a `#s=` link carries the circuit and Studio settings (compressed, validated on load, never sent to a server); the report is Markdown with a .json twin.
 - Pre-Flight **Shot budget** slider: expected error with and without ZNE, and the price of one run, at any shot count from 50 to 100,000. `help_vs_harm` now returns `single_shot_variance`, `eff_var_mult_eq` and `eff_var_mult_neyman`.
 - `POST /run` `zne_details` now includes `fit_model`, `fit_params` and `ideal_value`; the Workbench ZNE chart draws the fitted curve and the noise-free value.
 - `POST /compare-routing` (paired Router A/B comparison) and `POST /run` fields `logical_probabilities`, `logical_counts` and `probability_trajectories`.

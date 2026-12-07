@@ -2,7 +2,7 @@
 title: History and sharing
 group: Use the Workbench
 order: 40
-summary: Where your past runs are kept, what the Est. QPU Equiv. counter means, and how to share circuits and docs pages.
+summary: Where your past runs are kept, what the Est. QPU Equiv. counter means, and how to share circuits, Pre-Flight reports and docs pages.
 ---
 # History and sharing
 
@@ -23,8 +23,26 @@ The pill at the top right adds up what your runs in this tab would have cost on 
 
 ## Sharing a circuit
 
-- **Export** in Studio gives you the circuit as OpenQASM 2.0, a `cURL` command, or the JSON request, ready to copy.
-- To share a circuit with someone using the Workbench, send them the OpenQASM text; they can paste it into the editor or save it as a `.qasm` file and use **Import**.
+The quickest way is a link. In Studio, open **Export** and pick **Share link**, then **Copy to Clipboard**.
+
+- The link holds the circuit and your Studio settings: device, engine, routing, shots, seed, noise, observable, mitigation, calibration age and any injected fault. Whoever opens it gets the same setup, and it runs straight away.
+- Everything is packed into the part of the address after `#`, which browsers never send to a server. Nothing is stored anywhere, so the link keeps working as long as QVM does, and nobody can look it up.
+- The circuit is compressed, so typical circuits make links of a few hundred characters. A circuit too long for a link (over 8,000 characters once packed) gets a **Download .qasm** button instead; send the file and the recipient uses **Import**.
+- A link only opens the Workbench it was made in, with the recipient's own server. Settings a link cannot carry safely are left unchanged, and the Execution Console says how many.
+
+**Export** also gives you the circuit as OpenQASM 2.0, a `cURL` command, or the JSON request.
+
+## Sharing a Pre-Flight result
+
+After a Pre-Flight check, **Export → Pre-Flight report** writes the result up as Markdown, ready to paste into an issue, a lab notebook or a chat:
+
+- the verdict, with any **borderline** or **tie** notes, and the price of one run on your vendor;
+- the inputs (shots, observable, calibration age, drift draws, any injected fault) and the circuit itself;
+- the table of chips with their worst-case fidelity and its 95% range;
+- the ZNE advice with the break-even shot count, and the cost of one run on every vendor, with the date the prices were checked;
+- a short "how to read this" section, and a link that reopens the checked circuit in QVM.
+
+**Download .md** saves the report; **Download .json** saves the full Pre-Flight response together with the request that produced it, for scripts or later comparison. The report describes the check as it was run, even if you have edited the circuit since.
 
 ## Sharing a docs page
 

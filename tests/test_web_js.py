@@ -246,3 +246,108 @@ def test_shot_explorer_renders_curves_break_even_and_prices():
     assert "plain <strong class=\"mono\">$3.50</strong> (2 circuits)" in html
     assert f"${6 * 0.30 + 6 * 334 * 0.00145:.2f}" in html and "(6 circuits" in html
     assert out["empty"] == ""
+
+
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def test_share_link_round_trips_circuit_and_settings():
+    """F2: encode -> decode returns exactly what was shared, compressed or not."""
+    code = 'OPENQASM 3.0;\nqubit[2] q;\n// θ = π/4, "quotes" & <tags>\nh q[0];\ncx q[0], q[1];\n'
+    settings = {"engine": "density_matrix", "device": "fake_5q_drifting", "shots": 2000, "seed": 7, "kappa": 2.4,
+                "staleness": 3.5, "pauli": '{"ZZ": 1.0}', "zne": True, "rem": False, "degradedEdge": "0,1", "seed2": 1}
+    script = f"""
+        const m = await import("./web/js/share.js");
+        const token = await m.encodeShare({{ code: {json.dumps(code)}, settings: {json.dumps(settings)} }});
+        const back = await m.decodeShare(token);
+        console.log(JSON.stringify({{ token, back }}));
+    """
+    out = run_node(script)
+    assert out["token"].startswith("z") and all(ch.isalnum() or ch in "-_" for ch in out["token"][1:])
+    expected = {k: v for k, v in settings.items() if k != "seed2"}
+    assert out["back"] == {"code": code, "settings": expected, "dropped": 1}  # unknown key dropped
+    # Browsers without CompressionStream fall back to plain base64url JSON ("j…"), still decodable.
+    plain = run_node("delete globalThis.CompressionStream; delete globalThis.DecompressionStream;\n" + script)
+    assert plain["token"].startswith("j") and plain["back"] == out["back"]
+
+
+def test_share_link_rejects_bad_values_and_malformed_links():
+    out = run_node(
+        """
+        const m = await import("./web/js/share.js");
+        const s = m.sanitizeSettings({
+          shots: 60000, kappa: -1, depol: 0.02, device: "<img src=x>", engine: "statevector",
+          pauli: '{"ZQ": 1}', degradedEdge: "0,1;alert(1)", zne: "yes", seed: "", vqaEvals: 2.5, __proto__x: 1,
+        });
+        const errors = [];
+        for (const t of ["z!!!", "zAAAA", "jeyJ2IjoyLCJjb2RlIjoiIn0", "x123"]) {
+          try { await m.decodeShare(t); errors.push(null); } catch (e) { errors.push(e.message); }
+        }
+        const bomb = await m.encodeShare({ code: "h q[0];\\n".repeat(20000), settings: {} });
+        let bombErr = null;
+        try { await m.decodeShare(bomb); } catch (e) { bombErr = e.message; }
+        const hashes = ["#s=zAbc_-9", "#s=", "#s=qAbc", "#doc-x", "#s=zA b"].map(m.shareTokenFromHash);
+        console.log(JSON.stringify({ s, errors, bombErr, bombLen: bomb.length, hashes }));
+        """
+    )
+    assert out["s"] == {"settings": {"depol": 0.02, "engine": "statevector", "seed": ""}, "dropped": 8}
+    assert out["errors"] == [
+        "The link is not valid base64url.",
+        "The link is damaged or incomplete.",
+        "Unsupported link version.",
+        "Unknown link format.",
+    ]
+    assert out["bombLen"] < 1000 and out["bombErr"] == "The shared circuit is too large."  # tiny link, 160 kB inside
+    assert out["hashes"] == ["zAbc_-9", None, None, None, None]
+
+
+def test_typical_share_links_fit_in_a_url():
+    """The 5-qubit GHZ and the docs' QAOA example both stay far below the 8,000-character limit."""
+    ghz = "OPENQASM 3.0;\nqubit[5] q;\nbit[5] c;\n\nh q[0];\n" + "".join(f"cx q[{i}], q[{i+1}];\n" for i in range(4))
+    out = run_node(
+        f"""
+        const m = await import("./web/js/share.js");
+        const settings = {{ engine: "density_matrix", device: "fake_5q_drifting", routing: "risk_fsabre", shots: 1000,
+          seed: 42, kappa: 2, staleness: 1, pauli: '{{"ZZZZZ": 1.0}}', zne: false, rem: true, neyman: true, transpile: true }};
+        const t = await m.encodeShare({{ code: {json.dumps(ghz)}, settings }});
+        const url = m.buildShareUrl("https://quantum-virtual-machine.vercel.app/", t);
+        console.log(JSON.stringify({{ len: url.length, max: m.MAX_LINK_LENGTH }}));
+        """
+    )
+    assert out["max"] == 8000 and out["len"] < 600
+    page = (ROOT / "web" / "docs-content" / "050_History_and_Sharing.md").read_text()
+    assert "over 8,000 characters once packed" in page and "links of a few hundred characters" in page
+
+
+def test_preflight_report_matches_snapshot():
+    """F2: the Markdown report for a fixed Pre-Flight response. Regenerate with QVM_UPDATE_SNAPSHOTS=1."""
+    import os
+
+    data = json.loads((FIXTURES / "preflight_report_input.json").read_text())
+    out = run_node(
+        f"""
+        const m = await import("./web/js/share.js");
+        const data = {json.dumps(data)};
+        const ctx = {{ generatedAt: new Date("2026-12-07T12:00:00Z"), version: "0.5.1", selectedProviderId: "braket_iqm_garnet",
+                      shareUrl: "https://qvm.example.app/#s=zABC" }};
+        console.log(JSON.stringify({{
+          md: m.buildPreflightReport(data.response, data.request, ctx),
+          json: JSON.parse(m.buildPreflightJson(data.response, data.request, ctx)),
+        }}));
+        """
+    )
+    snap = FIXTURES / "preflight_report.md"
+    if os.environ.get("QVM_UPDATE_SNAPSHOTS") == "1":
+        snap.write_text(out["md"])
+    assert out["md"] == snap.read_text()
+    assert out["json"]["preflight"] == data["response"] and out["json"]["request"] == data["request"]
+    assert out["json"]["generated_at"] == "2026-12-07T12:00:00.000Z"
+
+    # The report's numbers are the response's numbers, not recomputed ones.
+    md, resp = out["md"], data["response"]
+    best = next(t for t in resp["topologies"] if t["topology"] == resp["recommended_topology"])
+    assert f"on `{best['topology']}`: worst-case fidelity (p5) **{best['drift_risk_p5'] * 100:.1f}%**" in md
+    assert all(f"| {t['topology']} |" in md for t in resp["topologies"])
+    hvh = resp["help_vs_harm"]
+    assert f"| With ZNE, Neyman split | {hvh['predicted_zne_neyman_rmse']:.4f} |" in md
+    assert "link P0–P1 on `fake_5q_drifting` at 14.0% two-qubit error" in md

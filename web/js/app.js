@@ -8,6 +8,16 @@ import { renderDistributionChart, renderZneCurveSvg } from "./charts-svg.js";
 import { describeComparison, renderCompareResult } from "./compare-panel.js";
 import { renderShotExplorer } from "./shot-slider.js";
 import {
+  MAX_LINK_LENGTH,
+  SHARE_SETTINGS,
+  buildPreflightJson,
+  buildPreflightReport,
+  buildShareUrl,
+  decodeShare,
+  encodeShare,
+  shareTokenFromHash,
+} from "./share.js";
+import {
   classifyTopologies,
   formatUsd,
   renderCostTable,
@@ -38,6 +48,9 @@ const state = {
   activeDocSlug: null,
   lastRun: null,
   lastPreflight: null,
+  lastPreflightRequest: null, // the payload that produced lastPreflight (for the report)
+  lastPreflightAt: null,
+  lastPreflightShareUrl: null, // link to the checked circuit + settings, when short enough
   pricingCatalog: null, // Promise of /api/pricing (loaded once, for the shot explorer)
   shotExplorer: { report: null, shots: null }, // keeps the slider where it was when the vendor changes
   errorLine: null,
@@ -682,7 +695,7 @@ function renderPreflightResults() {
   populateCompareDevices(state.devices.find((d) => d.name === report.recommended_topology)?.id);
 }
 
-async function handleRun({ isAutoInit = false } = {}) {
+async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
   clearParseError();
   if (state.runAbort) state.runAbort.abort();
   const controller = new AbortController();
@@ -741,7 +754,9 @@ async function handleRun({ isAutoInit = false } = {}) {
     if (!isAutoInit) revealOnNarrow("panel-studio-cards");
     addLog(
       isAutoInit
-        ? `Initial demo loaded in ${data.execution_time_ms}ms (ideal Bell state).`
+        ? sharedLink
+          ? `Shared circuit ran in ${data.execution_time_ms}ms.`
+          : `Initial demo loaded in ${data.execution_time_ms}ms (ideal Bell state).`
         : `Simulation finished in ${data.execution_time_ms}ms (est. QPU equiv. ${formatUsd(savedUsd)}).`,
       "success"
     );
@@ -865,10 +880,21 @@ async function handlePreflight() {
     return;
   }
 
+  // Snapshot what is being checked, so the report links back to exactly this circuit and these settings.
+  const shareSnapshot = { code: $("circuit-editor").value, settings: captureStudioSettings() };
   addLog(`Running Multi-Topology Pre-Flight & QPU Cost Check (${payload.total_shots} shots, mode=${payload.drift_mode})...`);
   try {
     const report = await api.preflight(payload, { signal: controller.signal });
     state.lastPreflight = report;
+    state.lastPreflightRequest = payload;
+    state.lastPreflightAt = new Date();
+    state.lastPreflightShareUrl = null;
+    encodeShare(shareSnapshot)
+      .then((t) => {
+        const url = buildShareUrl(sharePageUrl(), t);
+        if (state.lastPreflight === report && url.length <= MAX_LINK_LENGTH) state.lastPreflightShareUrl = url;
+      })
+      .catch(() => {});
     renderPreflightResults();
     revealOnNarrow("preflight-banner");
     // Use the verdict card's plain words rather than the server's enum-laden summary string.
@@ -1083,8 +1109,61 @@ function applyPreset(presetId) {
   addLog(`Loaded preset: ${p.label}`, "info");
 }
 
-function renderExportContent() {
+let exportRenderToken = 0;
+
+/** Current Studio settings, keyed as in share.js SHARE_SETTINGS (validated again when a link is opened). */
+function captureStudioSettings() {
+  const out = {};
+  for (const [key, [id, kind]] of Object.entries(SHARE_SETTINGS)) {
+    const el = $(id);
+    if (!el) continue;
+    if (kind === "bool") out[key] = el.checked;
+    else if (kind === "int" || kind === "number") {
+      if (el.value.trim() !== "") out[key] = Number(el.value);
+    } else if (kind === "seed") out[key] = el.value.trim() === "" ? "" : Number(el.value);
+    else out[key] = el.value;
+  }
+  return out;
+}
+
+function sharePageUrl() {
+  // Drop ?api= and any hash: a shared link should open the recipient's default API.
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+function downloadText(filename, text, mime) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function setExportDownloads(buttons) {
+  $("export-downloads").innerHTML = buttons
+    .map(([kind, label]) => `<button type="button" class="btn btn-secondary btn-sm" data-export-download="${kind}">${label}</button>`)
+    .join("");
+}
+
+function preflightReportContext() {
+  return {
+    generatedAt: state.lastPreflightAt || new Date(),
+    version: state.backendVersion,
+    selectedProviderId: $("cfg-provider").value,
+    shareUrl: state.lastPreflightShareUrl || null,
+  };
+}
+
+async function renderExportContent() {
+  const token = ++exportRenderToken;
   const box = $("export-code-box");
+  $("export-note").textContent = "";
+  $("btn-export-copy").disabled = false;
+  box.classList.toggle("is-wrapped", state.exportTab === "link");
+  setExportDownloads([]);
   if (state.exportTab === "qasm2") {
     box.textContent =
       state.lastRun?.openqasm2 ||
@@ -1097,6 +1176,36 @@ function renderExportContent() {
       payloadStr = `// Invalid input: ${e.message}`;
     }
     box.textContent = `curl -X POST ${API_BASE}/run \\\n  -H "Content-Type: application/json" \\\n  -d '${payloadStr}'`;
+  } else if (state.exportTab === "link") {
+    box.textContent = "Building link…";
+    let url;
+    try {
+      url = buildShareUrl(sharePageUrl(), await encodeShare({ code: $("circuit-editor").value, settings: captureStudioSettings() }));
+    } catch (e) {
+      if (token === exportRenderToken) box.textContent = `// Could not build a link: ${e.message}`;
+      return;
+    }
+    if (token !== exportRenderToken) return;
+    if (url.length > MAX_LINK_LENGTH) {
+      box.textContent = `// This circuit is too long for a link (${url.length.toLocaleString()} characters; links stay under ${MAX_LINK_LENGTH.toLocaleString()}).\n// Download the .qasm file instead and share that.`;
+      $("btn-export-copy").disabled = true;
+      setExportDownloads([["qasm", "Download .qasm"]]);
+      return;
+    }
+    box.textContent = url;
+    $("export-note").textContent = `${url.length.toLocaleString()} characters. Anyone who opens it gets this circuit and these Studio settings, and it runs straight away. The link itself holds everything: nothing is stored on a server.`;
+  } else if (state.exportTab === "report") {
+    if (!state.lastPreflight) {
+      box.textContent = "// Run a Pre-Flight check first: the report describes its result.";
+      $("btn-export-copy").disabled = true;
+      return;
+    }
+    box.textContent = buildPreflightReport(state.lastPreflight, state.lastPreflightRequest || {}, preflightReportContext());
+    $("export-note").textContent = "Markdown: paste it into an issue, a lab notebook or a chat. The .json file has the full Pre-Flight response.";
+    setExportDownloads([
+      ["md", "Download .md"],
+      ["json", "Download .json"],
+    ]);
   } else {
     try {
       box.textContent = JSON.stringify(buildRunPayload(), null, 2);
@@ -1104,6 +1213,51 @@ function renderExportContent() {
       box.textContent = `// Invalid input: ${e.message}`;
     }
   }
+}
+
+function handleExportDownload(kind) {
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (kind === "qasm") {
+    downloadText(`qvm-circuit-${stamp}.qasm`, $("circuit-editor").value, "text/plain");
+  } else if (kind === "md" && state.lastPreflight) {
+    downloadText(`qvm-preflight-${stamp}.md`, $("export-code-box").textContent, "text/markdown");
+  } else if (kind === "json" && state.lastPreflight) {
+    const json = buildPreflightJson(state.lastPreflight, state.lastPreflightRequest || {}, preflightReportContext());
+    downloadText(`qvm-preflight-${stamp}.json`, json, "application/json");
+  }
+}
+
+/** Open a `#s=` link: restore the circuit and the allowlisted Studio settings. Returns true on success. */
+async function loadSharedLink(token) {
+  // The hash has done its job; clear it so a reload does not undo edits made after opening the link.
+  history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  let shared;
+  try {
+    shared = await decodeShare(token);
+  } catch (err) {
+    addLog(`Could not open the shared link: ${err.message}`, "error");
+    return false;
+  }
+  $("circuit-editor").value = shared.code;
+  let skipped = shared.dropped;
+  for (const [key, value] of Object.entries(shared.settings)) {
+    const [id, kind] = SHARE_SETTINGS[key];
+    const el = $(id);
+    if (!el) continue;
+    if (kind === "bool") el.checked = value;
+    else if (kind === "select" && ![...el.options].some((o) => o.value === value)) skipped += 1;
+    else el.value = String(value);
+    if (el.type === "range") el.dispatchEvent(new Event("input", { bubbles: true })); // refresh the κ / Δt labels
+  }
+  state.circTab = $("cfg-device").value ? "physical" : "logical";
+  setSegmented("data-circ-tab", state.circTab);
+  clearParseError();
+  setMode("studio");
+  renderActiveTopologyGraph();
+  const note = skipped ? ` ${skipped} setting${skipped === 1 ? " was" : "s were"} not recognised and left unchanged.` : "";
+  addLog(`Shared circuit loaded from a link (${$("cfg-device").value || "ideal"}, ${$("cfg-engine").value}).${note}`, "success");
+  announce("Shared circuit loaded");
+  return true;
 }
 
 function applyTheme(theme, { remember = true } = {}) {
@@ -1380,8 +1534,13 @@ async function init() {
     btn.addEventListener("click", () => {
       state.exportTab = btn.dataset.exportTab;
       document.querySelectorAll("[data-export-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.exportTab === state.exportTab));
+      $("export-copy-status").textContent = "";
       renderExportContent();
     });
+  });
+  $("export-downloads").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-export-download]");
+    if (btn) handleExportDownload(btn.dataset.exportDownload);
   });
   $("btn-export-copy").addEventListener("click", async () => {
     try {
@@ -1505,8 +1664,16 @@ async function init() {
   await loadDevices();
   await loadDocs();
 
-  // Run initial Bell State immediately (do not auto-credit Est. QPU Equiv. or history on page load)
-  handleRun({ isAutoInit: true });
+  // A #s= link replaces the landing circuit with the shared one before the first run.
+  const shareToken = shareTokenFromHash(window.location.hash);
+  const sharedLink = shareToken ? await loadSharedLink(shareToken) : false;
+  window.addEventListener("hashchange", async () => {
+    const t = shareTokenFromHash(window.location.hash);
+    if (t && (await loadSharedLink(t))) handleRun({ isAutoInit: true, sharedLink: true });
+  });
+
+  // Run the landing (or shared) circuit immediately (do not auto-credit Est. QPU Equiv. or history on page load)
+  handleRun({ isAutoInit: true, sharedLink });
 }
 
 init();

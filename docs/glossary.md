@@ -324,3 +324,10 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `tests/test_web_js.py` (`test_shot_explorer_rmse_matches_python_at_every_shot_count`, `test_shot_explorer_price_matches_the_cost_engine_for_every_vendor`), `web/js/shot-slider.js`
 - **Related Terms:** Regression Test, Executable Documentation (Docs-as-Tests)
 - **Reference:** [Martin Fowler — Contract Test](https://martinfowler.com/bliki/ContractTest.html)
+
+### 46. URL-Fragment Sharing & Allowlisted Deserialization
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** A share link stores the circuit and settings after the `#` (the *fragment*), which browsers never send to a server, so sharing needs no database and leaks nothing to logs. Because anyone can craft such a link, opening it treats the content as untrusted: only allowlisted settings with in-range values are applied, select values must match an existing option, and the decompressed size is capped so a tiny link cannot expand into megabytes (a *decompression bomb*).
+- **Where in QVM:** `web/js/share.js` (`encodeShare`, `decodeShare`, `sanitizeSettings`, `SHARE_SETTINGS`), `web/js/app.js` (`loadSharedLink`, `captureStudioSettings`)
+- **Related Terms:** Content Security Policy (CSP), Security Headers & API-Origin Allowlist, Schema Input Validation (Pydantic)
+- **Reference:** [OWASP Cheat Sheet: Deserialization](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html)

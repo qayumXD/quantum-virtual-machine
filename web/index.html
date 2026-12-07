@@ -607,11 +607,15 @@
       <button type="button" class="seg-btn is-active" data-export-tab="qasm2">OpenQASM 2.0 (Routed)</button>
       <button type="button" class="seg-btn" data-export-tab="curl">cURL /run</button>
       <button type="button" class="seg-btn" data-export-tab="json">JSON Request</button>
+      <button type="button" class="seg-btn" data-export-tab="link">Share link</button>
+      <button type="button" class="seg-btn" data-export-tab="report">Pre-Flight report</button>
     </div>
     <pre id="export-code-box" class="export-code"></pre>
+    <p id="export-note" class="helper-hint export-note"></p>
     <div class="modal-footer">
       <button type="button" id="btn-export-copy" class="btn btn-primary btn-sm">Copy to Clipboard</button>
-      <span id="export-copy-status" class="mono-muted"></span>
+      <span id="export-downloads" class="export-downloads"></span>
+      <span id="export-copy-status" class="mono-muted" role="status"></span>
     </div>
   </dialog>
 

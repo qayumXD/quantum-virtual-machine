@@ -38,7 +38,7 @@ If the circuit has an error, a red banner names the line and column, for example
 
 - **Presets…** loads one of six example circuits together with matching settings. The list is in [Getting started](/docs/010_Getting_Started).
 - **Import** opens a `.qasm`, `.json` or `.txt` file from your computer into the editor.
-- **Export** opens a window with three tabs: the routed circuit as **OpenQASM 2.0**, a ready-to-paste **cURL** command for the QVM API, and the **JSON request** the Workbench sends. **Copy to Clipboard** copies the active tab.
+- **Export** opens a window with five tabs: the routed circuit as **OpenQASM 2.0**, a ready-to-paste **cURL** command for the QVM API, the **JSON request** the Workbench sends, a **Share link** that opens this circuit with these settings, and the **Pre-Flight report** of your last check. **Copy to Clipboard** copies the active tab; see [History and sharing](/docs/050_History_and_Sharing) for links and reports.
 
 ## Execution & Hardware Controls
 

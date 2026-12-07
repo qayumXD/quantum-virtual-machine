@@ -981,6 +981,7 @@
 
 .modal-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 10px 16px 0;
 }
@@ -996,6 +997,26 @@
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-primary);
+}
+
+/* A share link is one long token: wrap it instead of scrolling sideways. */
+.export-code.is-wrapped {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.export-note {
+  margin: -4px 16px 10px;
+}
+
+.export-note:empty {
+  display: none;
+}
+
+.export-downloads {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Interactive Topology SVG elements */

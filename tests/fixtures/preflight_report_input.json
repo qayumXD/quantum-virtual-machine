@@ -1,0 +1,707 @@
+{
+ "request": {
+  "circuit": null,
+  "degraded_device": "fake_5q_drifting",
+  "degraded_edge": [
+   0,
+   1
+  ],
+  "degraded_error": 0.14,
+  "drift_draws": 25,
+  "drift_mode": "auto",
+  "expectation_pauli": {
+   "IZZ": 1.0,
+   "ZZI": 1.0
+  },
+  "nqubits": null,
+  "qasm": "OPENQASM 3.0;\nqubit[3] q;\nbit[3] c;\n\n// GHZ state\nh q[0];\ncx q[0], q[1];\ncx q[1], q[2];\n",
+  "risk_kappa": 2.0,
+  "seed": 42,
+  "source_type": "qasm",
+  "staleness_hours": 1.0,
+  "total_shots": 1000,
+  "vqa_evals_reference": 1
+ },
+ "response": {
+  "cost_analysis": {
+   "pauli_groups": 1,
+   "shots": 1000,
+   "vendors": [
+    {
+     "billing_model": "per_task_shot",
+     "connectivity_class": "superconducting_planar",
+     "cost_usd": 0.725,
+     "cost_usd_high": 0.725,
+     "cost_usd_low": 0.725,
+     "device": "Rigetti Ankaa / Cepheus",
+     "equal_budget_zne_cost_usd": 1.3258,
+     "formula_summary": "1 tasks \u00d7 $0.30 + 1,000 shots \u00d7 $0.000425",
+     "is_deterministic": true,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 10,
+     "naive_zne_cost_usd": 2.175,
+     "native_units": {},
+     "neyman_saved_usd": 0.0943,
+     "neyman_zne_cost_usd": 1.2315,
+     "notes": "Planar superconducting topology; benefits from SABRE/Risk-FSABRE routing, Program Set batching (up to 100 circuits per $0.30 task), ZNE gating, and Neyman shot splits.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "AWS Braket",
+     "provider_id": "braket_rigetti",
+     "shots_per_circuit": 1000,
+     "source_url": "https://aws.amazon.com/braket/pricing/",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    },
+    {
+     "billing_model": "per_task_shot",
+     "connectivity_class": "superconducting_planar",
+     "cost_usd": 1.75,
+     "cost_usd_high": 1.75,
+     "cost_usd_low": 1.75,
+     "device": "IQM Garnet",
+     "equal_budget_zne_cost_usd": 2.3529,
+     "formula_summary": "1 tasks \u00d7 $0.30 + 1,000 shots \u00d7 $0.001450",
+     "is_deterministic": true,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 10,
+     "naive_zne_cost_usd": 5.25,
+     "native_units": {},
+     "neyman_saved_usd": 0.3219,
+     "neyman_zne_cost_usd": 2.031,
+     "notes": "20Q planar superconducting square-grid QPU; supports Braket Program Sets (<=100 circuits/task) and benefits from drift-aware routing & ZNE Help-vs-Harm gating.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "AWS Braket",
+     "provider_id": "braket_iqm_garnet",
+     "shots_per_circuit": 1000,
+     "source_url": "https://aws.amazon.com/braket/pricing/",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    },
+    {
+     "billing_model": "per_task_shot",
+     "connectivity_class": "trapped_ion_all_to_all",
+     "cost_usd": 80.3,
+     "cost_usd_high": 80.3,
+     "cost_usd_low": 80.3,
+     "device": "IonQ Forte / Forte Enterprise",
+     "equal_budget_zne_cost_usd": 81.06,
+     "formula_summary": "1 tasks \u00d7 $0.30 + 1,000 shots \u00d7 $0.080000",
+     "is_deterministic": true,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 6,
+     "naive_zne_cost_usd": 240.9,
+     "native_units": {},
+     "neyman_saved_usd": 17.76,
+     "neyman_zne_cost_usd": 63.3,
+     "notes": "All-to-all trapped-ion QPU (no SWAP routing needed). Savings come strictly from local VQA/debug offload, ZNE Help-vs-Harm blocking, and Neyman shot efficiency.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "AWS Braket",
+     "provider_id": "braket_ionq_forte",
+     "shots_per_circuit": 1000,
+     "source_url": "https://aws.amazon.com/braket/pricing/",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    },
+    {
+     "billing_model": "quantinuum_hqc",
+     "connectivity_class": "trapped_ion_all_to_all",
+     "cost_usd": 190.0,
+     "cost_usd_high": 190.0,
+     "cost_usd_low": 190.0,
+     "device": "Quantinuum H-Series (H1 / H2)",
+     "equal_budget_zne_cost_usd": 367.86,
+     "formula_summary": "1 \u00d7 (5 + 1,000\u00d7(1 + 10\u00d72 + 5\u00d76)/5000) = 15.20 HQC (~$190.00 @ $12.50/HQC)",
+     "is_deterministic": true,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 6,
+     "naive_zne_cost_usd": 727.5,
+     "native_units": {
+      "hqc": 15.2,
+      "hqc_per_circuit": 15.2,
+      "usd_per_hqc_nominal": 12.5
+     },
+     "neyman_saved_usd": 39.96,
+     "neyman_zne_cost_usd": 327.9,
+     "notes": "All-to-all trapped-ion QPU billed in Hardware Quantum Credits (HQC = 5 + shots*(N_1q + 10*N_2q + 5*N_m)/5000). USD figure uses nominal Standard subscription rate ($12.50/HQC); exact bill is in HQCs. No SWAP routing required; savings come from local offload and blocking 3x-6x folded ZNE.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "Azure Quantum",
+     "provider_id": "azure_quantinuum_h",
+     "shots_per_circuit": 1000,
+     "source_url": "https://learn.microsoft.com/en-us/azure/quantum/provider-quantinuum",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    },
+    {
+     "billing_model": "azure_ionq_aqt",
+     "connectivity_class": "trapped_ion_all_to_all",
+     "cost_usd": 12.42,
+     "cost_usd_high": 12.42,
+     "cost_usd_low": 12.42,
+     "device": "IonQ Aria (PAYG)",
+     "equal_budget_zne_cost_usd": 37.26,
+     "formula_summary": "1 \u00d7 max($12.42, 1,000\u00d7(1\u00d7$0.00022 + 2\u00d7$0.000975))",
+     "is_deterministic": true,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 6,
+     "naive_zne_cost_usd": 37.26,
+     "native_units": {
+      "aqt": 12.42,
+      "floor_per_program_usd": 12.42
+     },
+     "neyman_saved_usd": 0.0,
+     "neyman_zne_cost_usd": 37.26,
+     "notes": "All-to-all trapped-ion QPU billed by gate-shots (1 AQT = $1) with per-program minimums ($12.42 mitigation OFF, $97.50 ON). Savings come from local offload, ZNE blocking, and Neyman allocation\u2014not SWAP routing.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "Azure Quantum",
+     "provider_id": "azure_ionq_aria",
+     "shots_per_circuit": 1000,
+     "source_url": "https://learn.microsoft.com/en-us/azure/quantum/provider-ionq",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    },
+    {
+     "billing_model": "runtime_seconds_est",
+     "connectivity_class": "superconducting_planar",
+     "cost_usd": 1.1224,
+     "cost_usd_high": 2.0824,
+     "cost_usd_low": 0.6424,
+     "device": "IBM Heron / Eagle (PAYG)",
+     "equal_budget_zne_cost_usd": 2.2439,
+     "formula_summary": "est. 0.40s\u20131.30s active QPU time \u00d7 $1.60/s (1 PUB/tasks)",
+     "is_deterministic": false,
+     "local_offload_saved_usd": 0.0,
+     "n_1q": 1,
+     "n_2q": 2,
+     "n_spam": 10,
+     "naive_zne_cost_usd": 3.3682,
+     "native_units": {
+      "quantum_seconds_est": [
+       0.402,
+       0.702,
+       1.302
+      ],
+      "usd_per_second": 1.6
+     },
+     "neyman_saved_usd": 0.125,
+     "neyman_zne_cost_usd": 2.1189,
+     "notes": "Estimated active QPU seconds range ($1.60/s PAYG; Flex $1.20/s; Premium $0.80/s). Actual billed Runtime seconds depend on hardware pulse schedule, rep_delay, and PUB batching.",
+     "num_evals": 1,
+     "pauli_groups": 1,
+     "provider": "IBM Quantum",
+     "provider_id": "ibm_quantum_payg",
+     "shots_per_circuit": 1000,
+     "source_url": "https://www.ibm.com/quantum/pricing",
+     "total_circuits": 1,
+     "total_shots": 1000,
+     "total_tasks": 1,
+     "verified_date": "2026-12-01",
+     "vqa_evals_reference": 1,
+     "zne_block_saved_usd": 0.0,
+     "zne_scale_count": 1
+    }
+   ],
+   "verified_date": "2026-12-01",
+   "vqa_evals_reference": 1,
+   "zne_helps": true
+  },
+  "drift_mode": "auto",
+  "execution_time_ms": 500.0,
+  "help_vs_harm": {
+   "eff_var_mult_eq": 10.444036019195137,
+   "eff_var_mult_neyman": 8.12313912604066,
+   "estimated_raw_bias": 0.18840563199999938,
+   "estimated_zne_residual_bias": 0.022608675839999925,
+   "extrapolation": "linear",
+   "mean_readout_error": 0.0196,
+   "min_recommended_shots": 270,
+   "min_recommended_shots_neyman": 204,
+   "min_recommended_shots_neyman_range": [
+    203,
+    206
+   ],
+   "neyman_shot_savings_pct": 22.22,
+   "neyman_shots": [
+    571,
+    143,
+    286
+   ],
+   "neyman_variance_factor": 5.4444444444444455,
+   "predicted_raw_eq_rmse": 0.19104104838834818,
+   "predicted_zne_neyman_rmse": 0.09292088758335693,
+   "predicted_zne_rmse": 0.10466703512774847,
+   "readout_variance_factor": 1.4920051455993049,
+   "scales": [
+    1.0,
+    2.0,
+    3.0
+   ],
+   "single_shot_variance": 1.0,
+   "std_inflation_equal_budget": 3.231723382221185,
+   "std_inflation_per_point": 1.865836364671809,
+   "total_shots": 1000,
+   "variance_amplification": 2.333333333333334,
+   "verdict": "APPLY_REM_AND_ZNE",
+   "zne_helps": true
+  },
+  "recommended_topology": "fake_5q_drifting",
+  "summary": "Best topology: fake_5q_drifting (p5 tail=98.46%, DM fid=98.68%, ZNE verdict=APPLY_REM_AND_ZNE).",
+  "topologies": [
+   {
+    "cx_hop_sabre": 2,
+    "cx_risk_fsabre": 2,
+    "dm_fidelity_fsabre": 0.9833349499999995,
+    "dm_fidelity_hop_sabre": 0.9833349499999995,
+    "dm_fidelity_risk_fsabre": 0.9833349499999995,
+    "dm_verified": true,
+    "drift_fsabre_p5": 0.9833349499999995,
+    "drift_hop_p5": 0.9833349499999995,
+    "drift_hop_p5_ci": [
+     0.9833349499999995,
+     0.9833349499999995
+    ],
+    "drift_hop_std": 1.1102230246251565e-16,
+    "drift_method": "dm",
+    "drift_risk_mean": 0.9833349499999994,
+    "drift_risk_min": 0.9833349499999995,
+    "drift_risk_p5": 0.9833349499999995,
+    "drift_risk_p5_ci": [
+     0.9833349499999995,
+     0.9833349499999995
+    ],
+    "drift_risk_p95": 0.9833349499999995,
+    "drift_risk_std": 1.1102230246251565e-16,
+    "edge_errors": {
+     "0-1": 0.01,
+     "1-2": 0.01,
+     "2-3": 0.01,
+     "3-4": 0.01
+    },
+    "edges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      3,
+      4
+     ]
+    ],
+    "esp_dm_abs_error": 0.06181912151674973,
+    "esp_hop_sabre": 0.9215158284832498,
+    "esp_risk_fsabre": 0.9215158284832498,
+    "fault_injected": false,
+    "help_vs_harm": {
+     "eff_var_mult_eq": 10.444036019195137,
+     "eff_var_mult_neyman": 8.12313912604066,
+     "estimated_raw_bias": 0.17504587999999965,
+     "estimated_zne_residual_bias": 0.021005505599999957,
+     "extrapolation": "linear",
+     "mean_readout_error": 0.0196,
+     "min_recommended_shots": 313,
+     "min_recommended_shots_neyman": 236,
+     "min_recommended_shots_neyman_range": [
+      235,
+      238
+     ],
+     "neyman_shot_savings_pct": 22.22,
+     "neyman_shots": [
+      571,
+      143,
+      286
+     ],
+     "neyman_variance_factor": 5.4444444444444455,
+     "predicted_raw_eq_rmse": 0.17787934142270226,
+     "predicted_zne_neyman_rmse": 0.09254388359882186,
+     "predicted_zne_rmse": 0.1043324843215514,
+     "readout_variance_factor": 1.4920051455993049,
+     "scales": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "single_shot_variance": 1.0,
+     "std_inflation_equal_budget": 3.231723382221185,
+     "std_inflation_per_point": 1.865836364671809,
+     "total_shots": 1000,
+     "variance_amplification": 2.333333333333334,
+     "verdict": "APPLY_REM_AND_ZNE",
+     "zne_helps": true
+    },
+    "num_qubits": 5,
+    "risk_layout": {
+     "0": 0,
+     "1": 1,
+     "2": 2
+    },
+    "topology": "fake_5q",
+    "verdict": "RECOMMENDED",
+    "verdict_borderline": false
+   },
+   {
+    "cx_hop_sabre": 2,
+    "cx_risk_fsabre": 2,
+    "dm_fidelity_fsabre": 0.9868019839999995,
+    "dm_fidelity_hop_sabre": 0.8886267199999996,
+    "dm_fidelity_risk_fsabre": 0.9868019839999995,
+    "dm_verified": true,
+    "drift_fsabre_p5": 0.9846146319377069,
+    "drift_hop_p5": 0.8883119048861093,
+    "drift_hop_p5_ci": [
+     0.8873058060724925,
+     0.9882188375570232
+    ],
+    "drift_hop_std": 0.03289939497223737,
+    "drift_method": "dm",
+    "drift_risk_mean": 0.9870829838733198,
+    "drift_risk_min": 0.9817511852671563,
+    "drift_risk_p5": 0.9846146319377069,
+    "drift_risk_p5_ci": [
+     0.9817511852671563,
+     0.9861626556698239
+    ],
+    "drift_risk_p95": 0.9896445677226292,
+    "drift_risk_std": 0.0016646730478006324,
+    "edge_errors": {
+     "0-1": 0.14,
+     "0-2": 0.008,
+     "1-2": 0.008,
+     "2-3": 0.008,
+     "2-4": 0.008,
+     "3-4": 0.008
+    },
+    "edges": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      2,
+      4
+     ],
+     [
+      3,
+      4
+     ]
+    ],
+    "esp_dm_abs_error": 0.06109601380735963,
+    "esp_hop_sabre": 0.8025273531911999,
+    "esp_risk_fsabre": 0.9257059701926399,
+    "fault_injected": true,
+    "help_vs_harm": {
+     "eff_var_mult_eq": 10.444036019195137,
+     "eff_var_mult_neyman": 8.12313912604066,
+     "estimated_raw_bias": 0.18840563199999938,
+     "estimated_zne_residual_bias": 0.022608675839999925,
+     "extrapolation": "linear",
+     "mean_readout_error": 0.0196,
+     "min_recommended_shots": 270,
+     "min_recommended_shots_neyman": 204,
+     "min_recommended_shots_neyman_range": [
+      203,
+      206
+     ],
+     "neyman_shot_savings_pct": 22.22,
+     "neyman_shots": [
+      571,
+      143,
+      286
+     ],
+     "neyman_variance_factor": 5.4444444444444455,
+     "predicted_raw_eq_rmse": 0.19104104838834818,
+     "predicted_zne_neyman_rmse": 0.09292088758335693,
+     "predicted_zne_rmse": 0.10466703512774847,
+     "readout_variance_factor": 1.4920051455993049,
+     "scales": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "single_shot_variance": 1.0,
+     "std_inflation_equal_budget": 3.231723382221185,
+     "std_inflation_per_point": 1.865836364671809,
+     "total_shots": 1000,
+     "variance_amplification": 2.333333333333334,
+     "verdict": "APPLY_REM_AND_ZNE",
+     "zne_helps": true
+    },
+    "num_qubits": 5,
+    "risk_layout": {
+     "0": 0,
+     "1": 2,
+     "2": 1
+    },
+    "topology": "fake_5q_drifting",
+    "verdict": "RECOMMENDED",
+    "verdict_borderline": false
+   },
+   {
+    "cx_hop_sabre": 2,
+    "cx_risk_fsabre": 2,
+    "dm_fidelity_fsabre": 0.9835799749999995,
+    "dm_fidelity_hop_sabre": 0.8870871499999996,
+    "dm_fidelity_risk_fsabre": 0.9835799749999995,
+    "dm_verified": true,
+    "drift_fsabre_p5": 0.9793783370025779,
+    "drift_hop_p5": 0.8254593773877169,
+    "drift_hop_p5_ci": [
+     0.8135278838248293,
+     0.8821276039385705
+    ],
+    "drift_hop_std": 0.030955534935487965,
+    "drift_method": "dm",
+    "drift_risk_mean": 0.9835977199212883,
+    "drift_risk_min": 0.9792561181143954,
+    "drift_risk_p5": 0.9793783370025779,
+    "drift_risk_p5_ci": [
+     0.9792561181143954,
+     0.9815051495033481
+    ],
+    "drift_risk_p95": 0.9865577586781233,
+    "drift_risk_std": 0.002350347416943371,
+    "edge_errors": {
+     "0-1": 0.14,
+     "0-3": 0.01,
+     "1-2": 0.01,
+     "2-3": 0.01
+    },
+    "edges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      0,
+      3
+     ]
+    ],
+    "esp_dm_abs_error": 0.06157892693959943,
+    "esp_hop_sabre": 0.8009302033656001,
+    "esp_risk_fsabre": 0.9220010480604001,
+    "fault_injected": false,
+    "help_vs_harm": {
+     "eff_var_mult_eq": 9.703494760570797,
+     "eff_var_mult_neyman": 7.547162591555063,
+     "estimated_raw_bias": 0.18435583999999983,
+     "estimated_zne_residual_bias": 0.022122700799999978,
+     "extrapolation": "linear",
+     "mean_readout_error": 0.02,
+     "min_recommended_shots": 260,
+     "min_recommended_shots_neyman": 196,
+     "min_recommended_shots_neyman_range": [
+      195,
+      198
+     ],
+     "neyman_shot_savings_pct": 22.22,
+     "neyman_shots": [
+      571,
+      143,
+      286
+     ],
+     "neyman_variance_factor": 5.4444444444444455,
+     "predicted_raw_eq_rmse": 0.187048324617211,
+     "predicted_zne_neyman_rmse": 0.08964695467354919,
+     "predicted_zne_rmse": 0.10095993587189483,
+     "readout_variance_factor": 1.386213537224399,
+     "scales": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "single_shot_variance": 1.0,
+     "std_inflation_equal_budget": 3.1150432999511897,
+     "std_inflation_per_point": 1.7984710877641594,
+     "total_shots": 1000,
+     "variance_amplification": 2.333333333333334,
+     "verdict": "APPLY_REM_AND_ZNE",
+     "zne_helps": true
+    },
+    "num_qubits": 4,
+    "risk_layout": {
+     "0": 0,
+     "1": 3,
+     "2": 2
+    },
+    "topology": "fake_4q_ring",
+    "verdict": "RECOMMENDED",
+    "verdict_borderline": false
+   },
+   {
+    "cx_hop_sabre": 2,
+    "cx_risk_fsabre": 2,
+    "dm_fidelity_fsabre": 0.9841750639999995,
+    "dm_fidelity_hop_sabre": 0.9841750639999995,
+    "dm_fidelity_risk_fsabre": 0.9841750639999995,
+    "dm_verified": true,
+    "drift_fsabre_p5": 0.9804805684824548,
+    "drift_hop_p5": 0.9804805684824548,
+    "drift_hop_p5_ci": [
+     0.9802853086208868,
+     0.9819202257627564
+    ],
+    "drift_hop_std": 0.0025773137680635766,
+    "drift_method": "esp_calibrated",
+    "drift_risk_mean": 0.9848305553534636,
+    "drift_risk_min": 0.9802853086208868,
+    "drift_risk_p5": 0.9804805684824548,
+    "drift_risk_p5_ci": [
+     0.9802853086208868,
+     0.9819342354178581
+    ],
+    "drift_risk_p95": 0.9884777697312671,
+    "drift_risk_std": 0.0025773137680635766,
+    "edge_errors": {
+     "0-1": 0.009,
+     "1-2": 0.01,
+     "1-4": 0.12,
+     "2-3": 0.04,
+     "4-5": 0.011,
+     "5-6": 0.008
+    },
+    "edges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      5,
+      6
+     ]
+    ],
+    "esp_dm_abs_error": 0.06152356276352544,
+    "esp_hop_sabre": 0.9226515012364741,
+    "esp_risk_fsabre": 0.9226515012364741,
+    "fault_injected": false,
+    "help_vs_harm": {
+     "eff_var_mult_eq": 12.819190438795392,
+     "eff_var_mult_neyman": 9.970481452396415,
+     "estimated_raw_bias": 0.17965755343999956,
+     "estimated_zne_residual_bias": 0.021558906412799946,
+     "extrapolation": "linear",
+     "mean_readout_error": 0.02114285714285714,
+     "min_recommended_shots": 372,
+     "min_recommended_shots_neyman": 282,
+     "min_recommended_shots_neyman_range": [
+      281,
+      285
+     ],
+     "neyman_shot_savings_pct": 22.22,
+     "neyman_shots": [
+      571,
+      143,
+      286
+     ],
+     "neyman_variance_factor": 5.4444444444444455,
+     "predicted_raw_eq_rmse": 0.18241939729109483,
+     "predicted_zne_neyman_rmse": 0.10215315902169782,
+     "predicted_zne_rmse": 0.1152561359950578,
+     "readout_variance_factor": 1.8313129198279126,
+     "scales": [
+      1.0,
+      2.0,
+      3.0
+     ],
+     "single_shot_variance": 1.0,
+     "std_inflation_equal_budget": 3.580389704877863,
+     "std_inflation_per_point": 2.067138959914999,
+     "total_shots": 1000,
+     "variance_amplification": 2.333333333333334,
+     "verdict": "APPLY_REM_AND_ZNE",
+     "zne_helps": true
+    },
+    "num_qubits": 7,
+    "risk_layout": {
+     "0": 0,
+     "1": 1,
+     "2": 2
+    },
+    "topology": "fake_7q_hetero",
+    "verdict": "RECOMMENDED",
+    "verdict_borderline": false
+   }
+  ]
+ }
+}
