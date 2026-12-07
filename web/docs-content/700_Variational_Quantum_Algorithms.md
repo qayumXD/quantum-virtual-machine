@@ -2,108 +2,58 @@
 title: Variational algorithms (VQE, QAOA)
 group: Concepts
 order: 70
-status: legacy
-tags: [algorithms, variational-quantum-algorithms, vqa, vqe, qaoa, parameter-shift-rule, gradients, scipy-optimizer]
+summary: How hybrid quantum-classical algorithms work, what QVM provides for VQE and QAOA, and why simulating the loop locally saves QPU money.
 ---
-# 🧬 Variational Quantum Algorithms (VQE & QAOA)
+# Variational algorithms (VQE, QAOA)
 
-Variational Quantum Algorithms (VQAs) are hybrid quantum-classical algorithms. They use a classical optimizer to update the parameters of a quantum circuit (ansatz) to minimize a cost function. QVM implements these algorithms in [vqe.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/vqe.py), [qaoa.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/qaoa.py), [observable.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/observable.py), and [gradient.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/gradient.py).
+Most algorithms that today's noisy hardware can run are *variational*: a short quantum circuit with adjustable angles is run over and over, while a classical optimiser tunes the angles to make a measured quantity as small as possible. QVM supports the two best known, and it can run the whole loop locally before you pay for hardware.
 
----
+## The loop
 
-## 🧮 Hamiltonians & Observables
+1. Choose starting angles $\theta$.
+2. Run the circuit and measure the *cost*, the expectation value $\langle H \rangle$ of an observable.
+3. Let a classical optimiser propose new angles that should lower the cost.
+4. Repeat until the cost stops improving.
 
-A Hamiltonian $H$ represents the energy of a physical system or a cost function to minimize. In QVM, it is represented as a linear combination of Pauli strings (tensor products of $I, X, Y, Z$):
-$$ H = \sum_i c_i P_i \quad \text{where} \quad P_i \in \{I, X, Y, Z\}^{\otimes N} $$
+Each pass needs a fresh batch of shots on the QPU, and a real run takes dozens to hundreds of passes. That is why **Est. Offload** in Pre-Flight's cost table counts the money saved by debugging the loop on the simulator: set **VQA/Debug Evals** to the number of passes you expect. See [The cost engine](/docs/680_Cost_Engine).
 
-*   `PauliOp`: Represents a single term $c_i P_i$.
-*   `Hamiltonian`: Tracks a list of `PauliOp` objects. Can construct the full matrix representation in the statevector space:
-    ```python
-    H_matrix = observable.to_matrix(circuit.num_qubits)
-    ```
+## VQE: lowest energies
 
----
+The **Variational Quantum Eigensolver** looks for the lowest energy (the *ground state*) of a physical system written as a sum of Pauli terms. The *variational principle* guarantees no trial state goes below the true ground state, so the lowest value found is the best estimate. [Tutorial 5](/docs/750_Tutorial_VQE_Ground_State) does this by hand for the hydrogen molecule, and the **VQE H₂** preset loads the same circuit.
 
-## 🔁 Hybrid Optimization Loop
+## QAOA: good answers to optimisation problems
 
-Both VQE and QAOA operate in a closed feedback loop:
+The **Quantum Approximate Optimization Algorithm** tackles problems such as *MaxCut*: split a graph's nodes into two groups so that as many edges as possible cross between them. The problem becomes a cost made of $Z_iZ_j$ terms, one per edge. Each QAOA *layer* has two angles:
+- $\gamma$ applies the cost;
+- $\beta$ mixes the qubits with $R_x$ rotations.
 
-```mermaid
-graph TD
-    subgraph "Classical Computer (Scipy Optimization)"
-        Optimizer[Scipy Optimizer: COBYLA / Powell] -->|Parameters: θ| AnsatzBuilder[Build Circuit / Bind θ]
-    end
-    subgraph "Quantum Virtual Machine"
-        AnsatzBuilder -->|Circuit| Simulator[Evolve Statevector]
-        Simulator -->|Statevector| Expectation[Compute Expectation Value ⟨H⟩]
-    end
-    Expectation -->|Cost Value| Optimizer
-```
+With $p$ layers there are $2p$ angles to tune.
 
----
+The **QAOA MaxCut 4Q** preset is one layer on a four-node ring, with fixed angles $\gamma = \beta = \pi/4$, on the noisy drifting chip. For a ring, one layer can at best reach an expected cut of 3 of the 4 edges; adding layers can push it higher.
 
-## 1. Variational Quantum Eigensolver (VQE)
+## In the QVM library
 
-VQE seeks to find the ground state energy (lowest eigenvalue) of a Hamiltonian:
-$$ E_0 \le \langle \psi(\vec{\theta}) | H | \psi(\vec{\theta}) \rangle $$
+- **Circuits with parameters.** Build an *ansatz*, a circuit with symbolic angles (`qvm.parameter.Parameter`), and bind values on each pass.
+- **`qvm.vqe.VQE`.** Takes your ansatz and a `Hamiltonian`, and optimises with SciPy (`cobyla` by default; also `nelder-mead`, `powell`, `bfgs`, `l-bfgs-b`). It can run with a noise model and with mitigation: `"rem"`, `"zne"` or `"rem+zne"`.
+- **`qvm.qaoa.QAOA`.** Builds the layered QAOA circuit for a cost Hamiltonian, optimises the angles, and returns the best bitstring. `QAOA.maxcut_hamiltonian(edges, n)` builds the MaxCut cost.
+- **Gradients.** Gradient-based optimisers can use the *parameter-shift rule* (`qvm.gradient.parameter_shift_gradient`): it evaluates each angle at ±π/2 to get exact derivatives, the same way hardware would.
 
-*   **Ansatz Function**: A parameterized circuit template:
-    ```python
-    def ansatz(params):
-        qc = QuantumCircuit(2)
-        qc.add_operation("ry", [0], params=[params[theta]])
-        qc.add_operation("cx", [0, 1])
-        return qc
-    ```
-*   **Cost Function**: Computes the exact expectation value:
-    $$ \langle H \rangle = \langle \psi(\vec{\theta}) | H | \psi(\vec{\theta}) \rangle = \text{Real}(\psi^\dagger H \psi) $$
-*   **Optimizer**: SciPy's `minimize` (e.g. `cobyla`, `powell`, `l-bfgs-b`) updates the parameter array $\vec{\theta}$ to minimize the expectation value.
-
----
-
-## 2. Quantum Approximate Optimization Algorithm (QAOA)
-
-QAOA is a specialized VQA designed for solving combinatorial optimization problems (e.g. MaxCut).
-
-### A. Circuit Structure
-The ansatz alternates between a problem (cost) Hamiltonian layer and a mixer Hamiltonian layer:
-1.  **Initial Superposition**: Apply Hadamard gates to all qubits to create state $|+\rangle^{\otimes N}$.
-2.  **Cost Unitary Layer**: Apply $e^{-i \gamma_p H_C}$. For $ZZ$ terms in the Hamiltonian, this is unrolled into:
-    $$\text{CNOT}(q_a, q_b) \to R_z(2 \gamma_p c_i) \to \text{CNOT}(q_a, q_b)$$
-3.  **Mixer Unitary Layer**: Apply $e^{-i \beta_p H_M}$ (implemented as $R_x(2 \beta_p)$ on all qubits).
-
-### B. MaxCut Problem Hamiltonian
-For a graph $G = (V, E)$, the MaxCut Hamiltonian is:
-$$ H_C = \sum_{(i,j) \in E} \frac{I - Z_i Z_j}{2} $$
-QAOA minimizes $-H_C$ to find the configuration that maximizes the cut. The optimal bitstring is extracted by sampling the final optimized state.
-
----
-
-## 📐 Gradient Calculations
-
-To use gradient-based optimizers (like L-BFGS-B or SLSQP), QVM provides two ways to compute the gradient vector $\vec{\nabla} \langle H \rangle$:
-
-### 1. Analytical Gradients: The Parameter Shift Rule
-For parameterized circuits with gates generated by single Pauli operators (like $R_x, R_y, R_z$), the exact derivative of the expectation value with respect to a parameter $\theta_i$ is:
-$$ \frac{\partial \langle H \rangle}{\partial \theta_i} = \frac{\langle H(\theta_i + s) \rangle - \langle H(\theta_i - s) \rangle}{2 \sin(s)} $$
-where $s$ is a shift parameter (usually $\pi/2$).
-
-This allows QVM to compute exact analytic gradients using only two circuit evaluations per parameter, without numerical approximations:
 ```python
-# Forward shift
-forward_values = dict(current_values)
-forward_values[param] = current_values[param] + shift
-e_forward = simulator.expectation_value(circuit.bind_parameters(forward_values), observable)
+from qvm.qaoa import QAOA
 
-# Backward shift
-backward_values = dict(current_values)
-backward_values[param] = current_values[param] - shift
-e_backward = simulator.expectation_value(circuit.bind_parameters(backward_values), observable)
-
-gradient[i] = (e_forward - e_backward) / (2 * np.sin(shift))
+# MaxCut on a four-node ring, one QAOA layer
+cost = QAOA.maxcut_hamiltonian([(0, 1), (1, 2), (2, 3), (3, 0)], num_qubits=4)
+result = QAOA(cost_hamiltonian=cost, num_layers=1).run(max_iterations=60, shots=1000)
+print("best cut:", result.best_bitstring, "after", result.num_circuit_evaluations, "circuit evaluations")
 ```
 
-### 2. Numerical Gradients: Central Finite Difference
-A standard numerical fallback:
-$$ \frac{\partial \langle H \rangle}{\partial \theta_i} \approx \frac{\langle H(\theta_i + \epsilon) \rangle - \langle H(\theta_i - \epsilon) \rangle}{2 \epsilon} $$
-where $\epsilon$ is a small step size (default $10^{-5}$). It is used when the parameter shift rule is not mathematically applicable.
+The best bitstring alternates, such as `0101`: neighbouring nodes land in opposite groups, so all four edges are cut.
+
+## Noise and variational loops
+
+Noise biases every cost evaluation, and the optimiser then chases the wrong minimum. Three things in QVM help:
+- **Pre-Flight**, to pick a chip and router where the bias stays small;
+- **error mitigation**, to correct the remaining bias (see [Error mitigation](/docs/650_Error_Mitigation));
+- **Neyman shot allocation**, to keep that correction affordable.
+
+[Tutorial 7](/docs/770_Tutorial_Should_I_Use_ZNE) shows when the correction pays off.

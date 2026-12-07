@@ -69,8 +69,16 @@ def test_doc_endpoint_returns_metadata_and_strips_front_matter():
     assert doc["group"] == "Use the Workbench"
     assert doc["status"] == "current"
     assert not doc["content"].startswith("---")
-    legacy = client.get("/api/docs/400_Transpilation_and_Routing").json()
-    assert legacy["status"] == "legacy"
+    info, body = _parse_doc("999_Old_Page", "---\ntitle: Old page\nstatus: legacy\n---\n# 🏗️ Old page\ntext\n")
+    assert info["status"] == "legacy" and info["group"] == "Concepts" and body.startswith("# ")
+    info, _ = _parse_doc("998_No_Front_Matter", "# 🏗️ System Architecture\n")
+    assert info["title"] == "System Architecture" and info["order"] == 998
+
+
+def test_no_page_is_left_legacy():
+    """All four docs phases are complete: every page is current."""
+    legacy = [p.name for p in _pages() if _parse_doc(p.stem, p.read_text(encoding="utf-8"))[0]["status"] == "legacy"]
+    assert legacy == [], f"pages still marked legacy: {legacy}"
 
 
 def test_internal_doc_links_resolve():

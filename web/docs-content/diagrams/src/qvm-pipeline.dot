@@ -1,0 +1,19 @@
+// What happens between pressing Run and seeing results.
+digraph qvm_pipeline {
+  graph [rankdir=TB, bgcolor="transparent", nodesep=0.3, ranksep=0.28, pad=0.1];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13,
+         color="@line", fillcolor="@panel", fontcolor="@text", margin="0.14,0.07", penwidth=1.2];
+  edge  [color="@muted", fontname="Helvetica", fontsize=11, fontcolor="@muted", arrowsize=0.7, penwidth=1.1];
+
+  ui     [label="Workbench in your browser\n(Studio · Pre-Flight · Docs)", fillcolor="@accent-soft", color="@accent"];
+  api    [label="QVM API  ·  /run  /preflight  /compare-routing"];
+  parse  [label="Parse  ·  OpenQASM 2 / 3 or JSON  →  circuit (IR)"];
+  lower  [label="Lower macros, break Toffolis into 1- and 2-qubit gates"];
+  route  [label="Route onto the chip's links  (only when a chip is selected)"];
+  noise  [label="Attach the chip's noise  (or your manual noise channels)"];
+  sim    [label="Simulate  ·  statevector · density matrix · MPS"];
+  out    [label="Results  ·  probabilities · counts · ⟨H⟩ · ESP · ZNE · price", fillcolor="@good-soft", color="@good"];
+
+  ui -> api -> parse -> lower -> route -> noise -> sim -> out;
+  out -> ui [style=dashed, constraint=false, label="JSON"];
+}

@@ -1,0 +1,71 @@
+<svg class="doc-diagram-svg" data-diagram="qvm-pipeline" data-source-sha256="cee2e9ec7ba48bec06eea982d3d0a32866f3c886ec2370ec4a2a519386bbe944" style="max-width:611px" focusable="false"
+ viewBox="0.00 0.00 458.00 470.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(7.2 462.53)">
+<g id="node1" class="node">
+<path fill="var(--accent-soft)" stroke="var(--accent-text)" stroke-width="1.2" d="M286.04,-455.33C286.04,-455.33 112.13,-455.33 112.13,-455.33 106.13,-455.33 100.13,-449.33 100.13,-443.33 100.13,-443.33 100.13,-424.25 100.13,-424.25 100.13,-418.25 106.13,-412.25 112.13,-412.25 112.13,-412.25 286.04,-412.25 286.04,-412.25 292.04,-412.25 298.04,-418.25 298.04,-424.25 298.04,-424.25 298.04,-443.33 298.04,-443.33 298.04,-449.33 292.04,-455.33 286.04,-455.33"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-437.94" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Workbench in your browser</text>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-421.44" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">(Studio · Pre&#45;Flight · Docs)</text>
+</g>
+<g id="node2" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M347.91,-391.25C347.91,-391.25 50.25,-391.25 50.25,-391.25 44.25,-391.25 38.25,-385.25 38.25,-379.25 38.25,-379.25 38.25,-367.25 38.25,-367.25 38.25,-361.25 44.25,-355.25 50.25,-355.25 50.25,-355.25 347.91,-355.25 347.91,-355.25 353.91,-355.25 359.91,-361.25 359.91,-367.25 359.91,-367.25 359.91,-379.25 359.91,-379.25 359.91,-385.25 353.91,-391.25 347.91,-391.25"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-369.15" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">QVM API &#160;· &#160;/run &#160;/preflight &#160;/compare&#45;routing</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-411.66C199.08,-407.97 199.08,-404.1 199.08,-400.3"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-400.36 199.08,-393.36 196.63,-400.36 201.53,-400.36"/>
+</g>
+<g id="node3" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M359.16,-334.25C359.16,-334.25 39,-334.25 39,-334.25 33,-334.25 27,-328.25 27,-322.25 27,-322.25 27,-310.25 27,-310.25 27,-304.25 33,-298.25 39,-298.25 39,-298.25 359.16,-298.25 359.16,-298.25 365.16,-298.25 371.16,-304.25 371.16,-310.25 371.16,-310.25 371.16,-322.25 371.16,-322.25 371.16,-328.25 365.16,-334.25 359.16,-334.25"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-314.02" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Parse &#160;· &#160;OpenQASM 2 / 3 or JSON &#160;→ &#160;circuit (IR)</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-354.85C199.08,-351.14 199.08,-347.14 199.08,-343.19"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-343.39 199.08,-336.39 196.63,-343.39 201.53,-343.39"/>
+</g>
+<g id="node4" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M375.29,-277.25C375.29,-277.25 22.88,-277.25 22.88,-277.25 16.88,-277.25 10.88,-271.25 10.88,-265.25 10.88,-265.25 10.88,-253.25 10.88,-253.25 10.88,-247.25 16.88,-241.25 22.88,-241.25 22.88,-241.25 375.29,-241.25 375.29,-241.25 381.29,-241.25 387.29,-247.25 387.29,-253.25 387.29,-253.25 387.29,-265.25 387.29,-265.25 387.29,-271.25 381.29,-277.25 375.29,-277.25"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-255.15" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Lower macros, break Toffolis into 1&#45; and 2&#45;qubit gates</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-297.85C199.08,-294.14 199.08,-290.14 199.08,-286.19"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-286.39 199.08,-279.39 196.63,-286.39 201.53,-286.39"/>
+</g>
+<g id="node5" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M386.16,-207C386.16,-207 12,-207 12,-207 6,-207 0,-201 0,-195 0,-195 0,-183 0,-183 0,-177 6,-171 12,-171 12,-171 386.16,-171 386.16,-171 392.16,-171 398.16,-177 398.16,-183 398.16,-183 398.16,-195 398.16,-195 398.16,-201 392.16,-207 386.16,-207"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-184.9" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Route onto the chip&#39;s links &#160;(only when a chip is selected)</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-240.67C199.08,-233.13 199.08,-224.17 199.08,-215.89"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-215.95 199.08,-208.95 196.63,-215.95 201.53,-215.95"/>
+</g>
+<g id="node6" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M381.66,-150C381.66,-150 16.5,-150 16.5,-150 10.5,-150 4.5,-144 4.5,-138 4.5,-138 4.5,-126 4.5,-126 4.5,-120 10.5,-114 16.5,-114 16.5,-114 381.66,-114 381.66,-114 387.66,-114 393.66,-120 393.66,-126 393.66,-126 393.66,-138 393.66,-138 393.66,-144 387.66,-150 381.66,-150"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-127.9" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Attach the chip&#39;s noise &#160;(or your manual noise channels)</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-170.6C199.08,-166.89 199.08,-162.89 199.08,-158.94"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-159.14 199.08,-152.14 196.63,-159.14 201.53,-159.14"/>
+</g>
+<g id="node7" class="node">
+<path fill="var(--bg-elevated)" stroke="var(--border-control)" stroke-width="1.2" d="M347.91,-93C347.91,-93 50.25,-93 50.25,-93 44.25,-93 38.25,-87 38.25,-81 38.25,-81 38.25,-69 38.25,-69 38.25,-63 44.25,-57 50.25,-57 50.25,-57 347.91,-57 347.91,-57 353.91,-57 359.91,-63 359.91,-69 359.91,-69 359.91,-81 359.91,-81 359.91,-87 353.91,-93 347.91,-93"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-70.9" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Simulate &#160;· &#160;statevector · density matrix · MPS</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-113.6C199.08,-109.89 199.08,-105.89 199.08,-101.94"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-102.14 199.08,-95.14 196.63,-102.14 201.53,-102.14"/>
+</g>
+<g id="node8" class="node">
+<path fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2" d="M379.41,-36C379.41,-36 18.75,-36 18.75,-36 12.75,-36 6.75,-30 6.75,-24 6.75,-24 6.75,-12 6.75,-12 6.75,-6 12.75,0 18.75,0 18.75,0 379.41,0 379.41,0 385.41,0 391.41,-6 391.41,-12 391.41,-12 391.41,-24 391.41,-24 391.41,-30 385.41,-36 379.41,-36"/>
+<text xml:space="preserve" text-anchor="middle" x="199.08" y="-15.78" font-family="var(--font-sans)" font-size="13.00" fill="var(--text-primary)">Results &#160;· &#160;probabilities · counts · ⟨H⟩ · ESP · ZNE · price</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" d="M199.08,-56.6C199.08,-52.89 199.08,-48.89 199.08,-44.94"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="201.53,-45.14 199.08,-38.14 196.63,-45.14 201.53,-45.14"/>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="var(--text-secondary)" stroke-width="1.1" stroke-dasharray="5,2" d="M331.63,-36.48C345.69,-41.7 359.18,-48.41 371.08,-57 414.39,-88.26 407.21,-117.63 409.08,-171 412.56,-270.27 441.17,-320.85 371.08,-391.25 360.93,-401.45 335.17,-409.75 306.58,-416.17"/>
+<polygon fill="var(--text-secondary)" stroke="var(--text-secondary)" stroke-width="1.1" points="306.41,-413.7 300.09,-417.58 307.45,-418.49 306.41,-413.7"/>
+<text xml:space="preserve" text-anchor="middle" x="428.81" y="-220.8" font-family="var(--font-sans)" font-size="11.00" fill="var(--text-secondary)">JSON</text>
+</g>
+</g>
+</svg>

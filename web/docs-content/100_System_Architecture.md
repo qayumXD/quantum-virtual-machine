@@ -1,83 +1,48 @@
 ---
-title: System architecture
+title: How QVM works
 group: Concepts
 order: 10
-status: legacy
-tags: [architecture, system-design, design-patterns, qiskit, cirq]
+summary: The path from pressing Run to seeing results - parsing, routing, noise, simulation and the API behind the Workbench.
 ---
-# 🏗️ System Architecture & External SDK Boundaries
+# How QVM works
 
-The Quantum Virtual Machine (QVM) is structured as a modular, hardware-agnostic compilation and execution environment. To ensure high extensibility, it decouples circuit ingest formats, intermediate representations, architectural constraints, and simulation engines.
+This page follows one run from the moment you press **Run Simulation** to the moment the chart appears. Each step links to the page that explains it in depth.
 
----
+![The QVM pipeline: the Workbench sends your circuit to the API, which parses it, breaks big gates down, routes it onto a chip, attaches noise, simulates it and returns the results.](diagram:qvm-pipeline)
 
-## 🗺️ Architectural Topology
+## The pieces
 
-The system follows a strict **Pipeline Architecture Pattern**. User programs flow through a series of decoupled transformations before execution:
+| Piece | What it is | Where it lives |
+| --- | --- | --- |
+| **Workbench** | The web page you are using: plain HTML, CSS and JavaScript, with no build step, that works offline. | `web/` |
+| **API** | A small web server that does all the computing. The Workbench talks to it over HTTP. | `api/app.py` |
+| **Core library** | The simulator itself, written in Python with NumPy and SciPy. You can use it without the Workbench. | `src/qvm/` |
 
-```mermaid
-graph TD
-    UserCode[User Program: OpenQASM 3.0 / JSON] -->|Parse| FrontEnd[Parser Frontend: OpenQASM3Parser]
-    FrontEnd -->|Logical IR| IR[Intermediate Representation: QuantumCircuit]
-    IR -->|Compile / Optimize| Decomposer[Gate Decomposer: CCX -> Native]
-    Decomposer -->|Native Logical IR| Transpiler[Transpiler: Routing / SWAP Mapping]
-    Transpiler -->|Physical Native IR| BackendDispatcher{Backend Dispatcher}
-    
-    BackendDispatcher -->|Exact State| SV[Statevector Simulator]
-    BackendDispatcher -->|Tensor Network| MPS[Matrix Product State Simulator]
-    BackendDispatcher -->|External Target| QiskitAer[Qiskit Aer Simulator Wrapper]
-    BackendDispatcher -->|External Target| CirqSim[Cirq Simulator Wrapper]
-    
-    SV -->|Compute Expectation| GroundState[VQE / QAOA Application Layer]
-    SV -->|Stochastic Kraus Trajectory| Noise[Kraus Noise Model Engine]
-    
-    Noise -->|Plotting| Vis[Visualizer: Matplotlib Circuit / Histogram]
-    MPS -->|Plotting| Vis
-    
-    Vis -->|Base64 Output| WebUI[FastAPI Web Dashboard]
-    Vis -->|CLI Print / Image| CLI[Argparse CLI Client]
-```
+## One run, step by step
 
----
+1. **Parse.** Your OpenQASM 2, OpenQASM 3 or JSON text becomes QVM's own circuit format, a list of operations with their qubits, angles and conditions. Mistakes are reported with the exact line and column. → [From text to circuit](/docs/200_OpenQASM3_Parsing_and_AST)
+2. **Lower.** Shorthand gates such as multi-controlled `mcx` are expanded, and every three-qubit Toffoli (`ccx`) is broken into six CX gates plus single-qubit gates. Real chips only run one- and two-qubit gates, so this has to happen before routing.
+3. **Route** (only when a chip is selected). Your qubits are placed on the chip's qubits, and SWAP gates are added wherever two qubits that must interact are not connected. → [Routing and SWAPs](/docs/400_Transpilation_and_Routing)
+4. **Add noise.** The chip's error rates become a *noise model*: an error after every gate and on every readout. Without a chip, you can still add your own noise channels. → [Noise, drift and chip profiles](/docs/600_Noise_and_Hardware_Profiles)
+5. **Simulate.** One of three engines computes the result: exact statevector, noisy density matrix, or the approximate MPS engine for bigger circuits. → [Simulators](/docs/500_Exact_Statevector_Simulation)
+6. **Report.** QVM sends back:
+   - the probabilities and shot counts, translated back to your own qubit names;
+   - the expectation value of your observable, plus a ZNE estimate if you switched it on;
+   - the circuit's estimated success probability (ESP);
+   - the price per run on cloud QPUs. → [Error mitigation](/docs/650_Error_Mitigation) · [The cost engine](/docs/680_Cost_Engine)
 
-## 📂 Monorepo Modular Structure
+**Pre-Flight** runs steps 2–5 many times: on every built-in chip, with two routers, and across many randomly drifted calibrations. **Router A/B Compare** does the same on a single chip. Both are described in [Pre-Flight checks](/docs/040_PreFlight_Checks).
 
-The codebase is organized to maintain a clear boundary between frontend parsing, core intermediate models, execution backends, and user interfaces:
+## What QVM guarantees
 
-*   **`src/qvm/`**: Core library modules
-    *   [ir.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/ir.py): Central data structures. Defines `QuantumCircuit` and hooks for external formats.
-    *   [parameter.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/parameter.py): Math structures for symbolic parameters, expressions, and evaluation bindings.
-    *   [parser.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/parser.py): Lexer/parsers for JSON payload mapping and OpenQASM 2.0.
-    *   [qasm3_parser.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/qasm3_parser.py): Lexer/AST converter for OpenQASM 3.0 via Lark grammar specifications.
-    *   [architecture.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/architecture.py): Data structure defining physical connectivity grids and native gates.
-    *   [transpiler.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/transpiler.py): Qubit routing algorithms (Greedy and SABRE).
-    *   [decomposer.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/decomposer.py): Standard compiler gate decomposer (e.g. Toffoli unrolling).
-    *   [simulator.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/simulator.py): Statevector engine, classical registers, expectation logic, and noise mapping.
-    *   [mps_simulator.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/mps_simulator.py): Matrix Product State simulator for larger qubit spaces.
-    *   [noise.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/noise.py): Kraus noise model structures, thermal damping, and hardware backends.
-    *   [observable.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/observable.py): Hamiltonian definitions and Pauli algebraic operators.
-    *   [gradient.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/gradient.py): Analytical parameter-shift gradients and finite differences.
-    *   [vqe.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/vqe.py) & [qaoa.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/qaoa.py): Variational algorithm solvers.
-    *   [visual.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/visual.py): Plotting engines.
-    *   [cli.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/cli.py) & [server.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/server.py): Command Line and API servers.
-*   **`api/`**: FastAPI routers
-    *   [app.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/api/app.py): Exposes HTTP services, wraps run requests, builds custom noise structures, and generates visual plots.
-*   **`web/`**: UI dashboard assets
-    *   [Zero-Build Workbench SPA](https://github.com/qayumXD/quantum-virtual-machine/blob/main/web/index.html): Modular HTML/CSS/ES2022 3-mode scientific workbench (`Studio`, `Pre-Flight & QPU Cost`, `Docs & History`) served directly by FastAPI at `/web/index.html` and Vercel static hosting.
+- **No silent changes.** A gate or feature QVM cannot handle raises a clear error; it is never quietly dropped.
+- **Honest numbers.** Results that are estimates say so: run averages, ESP, runtime-billed prices and confidence ranges are all labelled. Every number quoted in these docs is recomputed by the test suite.
+- **Limits that protect the shared server.** Circuits are capped at 24 qubits, and each engine has its own limit. Pre-Flight and router comparisons run one at a time with a time budget, and they stop as soon as you press Cancel.
 
----
+## Talking to other tools
 
-## 🔌 Interoperability and SDK Boundaries
+The core library can convert circuits to and from **Qiskit** and **Cirq** when those optional packages are installed. It can also export routed circuits as **OpenQASM 2.0**, which is the **Export** window in Studio. Dynamic circuits (with `if` statements) cannot be written as OpenQASM 2.0; QVM then says so instead of exporting something wrong.
 
-To support QVM as an educational bridge, the `QuantumCircuit` intermediate representation includes wrappers for bidirectional translation between standard frameworks:
+## Run it yourself
 
-### 1. Qiskit Integration
-*   **Logical Conversion**: `QuantumCircuit.to_qiskit()` translates internal operations, parameters, and classical registers into `qiskit.QuantumCircuit` structures. Conversely, `QuantumCircuit.from_qiskit()` extracts gates and properties.
-*   **Execution Fallback**: `QuantumCircuit.run_qiskit_simulator()` compiles the local circuit and routes execution directly to Qiskit's `AerSimulator` backend.
-
-### 2. Cirq Integration
-*   **Logical Conversion**: `QuantumCircuit.to_cirq()` maps local operations onto `cirq.Circuit` pipelines using `cirq.LineQubit` grids. `QuantumCircuit.from_cirq()` reconstructs circuit objects from Cirq structures.
-*   **Execution Fallback**: `QuantumCircuit.run_cirq_simulator()` evaluates the circuit on Cirq's standard simulator and translates the results into measurement counts.
-
-> [!NOTE]
-> All external SDK dependencies (Qiskit and Cirq) are imported lazily inside [ir.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/ir.py) using try-catch blocks. If these packages are not installed, the QVM continues to execute successfully using its internal Statevector and MPS engines.
+Everything the Workbench does is available from Python or over HTTP. [Run QVM on your computer](/docs/800_Run_QVM_Locally) shows how to start the server, and [REST API](/docs/810_REST_API_Reference) lists every endpoint.

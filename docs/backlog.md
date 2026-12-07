@@ -18,7 +18,8 @@ Audit findings below `Critical` (or deployment-scoped items outside localhost of
 | `BL-012` | Low | Numerical Honesty (`AGENTS.md` §3) | [src/qvm/preflight.py](../src/qvm/preflight.py) (`min_recommended_shots_neyman_range`) | Open |
 | `BL-013` | Low | WCAG 2.2 SC 2.3.3 Animation from Interactions | [web/styles/components.css](../web/styles/components.css) (`.pf-spinner`) | **Resolved** (`prefers-reduced-motion` stops the spinner and transitions) |
 | `BL-015` | Medium | Scientific Integrity (`AGENTS.md` §3) | [src/qvm/noise.py](../src/qvm/noise.py) (`to_noise_model`), [src/qvm/transpiler.py](../src/qvm/transpiler.py) | **Resolved** (`decompose_three_qubit_gates` breaks every Toffoli into 6 CX + 1-qubit gates before routing and before any noisy simulation; 1 vs 11 Toffolis now give P(111)=90.3% vs 62.9% on `fake_5q_drifting`, in line with ESP; Tutorial 3 updated to 74.9%) |
-| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **In progress** (Phases 1–2 replaced every Mermaid block in the guides and all 7 tutorials with build-time Graphviz SVG; 9 legacy blocks remain on 7 Concepts pages until Phase 3 rewrites them) |
+| `BL-016` | Medium | Strict Interop (`AGENTS.md` §3), OpenQASM 3 spec (inclusive ranges) | [src/qvm/qasm3_parser.py](../src/qvm/qasm3_parser.py) (`for_loop`), [tests/test_qasm3_loops.py](../tests/test_qasm3_loops.py) | Open (QVM runs `for i in [a:b]` for a..b-1, the spec includes b; existing tests encode the exclusive form, so the fix changes user circuits: needs a decision. Documented in "From text to circuit") |
+| `BL-014` | Low | Docs Rendering Completeness (audit H5) | [web/js/docs-history.js](../web/js/docs-history.js) | **Resolved** (Docs Phases 1–4 rewrote every page; all diagrams are build-time Graphviz SVG and no Mermaid source remains) |
 
 ---
 

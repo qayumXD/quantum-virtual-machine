@@ -1,101 +1,103 @@
 ---
-title: OpenQASM 3 parsing
+title: From text to circuit
 group: Concepts
 order: 20
-status: legacy
-tags: [parser, compiler-frontend, openqasm3, lark, ast, control-flow]
+summary: Which OpenQASM and JSON features QVM understands, its gate set, and how big gates are broken down before they reach a chip.
 ---
-# 📡 OpenQASM 3.0 Parsing and AST Translation
+# From text to circuit
 
-The ingestion module parses OpenQASM 3.0 source text into the system's intermediate representation. It handles qubit declarations, classical bit manipulation, loop mechanisms, and conditional branching.
+Before anything is simulated, QVM turns the text in the editor into its own circuit format, the *intermediate representation* (IR). This page explains what you can write, what QVM does with it, and what it refuses.
 
----
+## Three input formats
 
-## 📐 The Lark Grammar Subset (`qasm3.lark`)
+QVM detects the format by itself, and the editor badge shows which one it chose:
 
-The parser utilizes the **Lark LALR(1)** parser engine. The grammar rules defined in [qasm3.lark](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/qasm3.lark) target a specific subset of OpenQASM 3.0:
+- **OpenQASM 3** if the text contains `OPENQASM 3`;
+- **JSON** if it starts with `[` or `{`;
+- **OpenQASM 2** otherwise.
 
-*   **Declarations**: Supports quantum register arrays (`qubit[size] name;`) and classical bit arrays (`bit[size] name;` or single bits `bit name;`).
-*   **Gate Operations**: Direct gates with parameters (`rx(0.5) q[0];`) and multi-qubit assignments.
-*   **Classical Logic**: Direct assignments and bitwise operations (`&`, `|`, `^`, `~`).
-*   **Control Flow**: If statements, range-based `for` loops, and `while` loops.
+### OpenQASM 3
 
----
+QVM reads the parts of OpenQASM 3 that describe circuits:
 
-## 🔧 Parsing Pipeline (`qasm3_parser.py`)
+| You can write | Example |
+| --- | --- |
+| Qubit and bit registers | `qubit[3] q;` · `bit[3] c;` |
+| Gate calls, with angle expressions | `ry(pi/3) q[0];` · `cx q[0], q[1];` |
+| Measurement into one bit | `c[0] = measure q[0];` |
+| Conditions on one bit | `if (c[1] == 1) { x q[2]; }` |
+| Loops | `for i in [0:4] { sx q[0]; }` · `while (c[0] == 0) { … }` |
+| Barriers and delays | `barrier q[0], q[1];` · `delay[100ns] q[0];` |
+| Classical bit logic (`&` and, `\|` or, `^` xor, `~` not) | `c[1] = c[0] & c[1];` |
 
-The parsing process in [qasm3_parser.py](https://github.com/qayumXD/quantum-virtual-machine/blob/main/src/qvm/qasm3_parser.py) executes in two sequential passes over the syntax tree:
+Angles can use `pi`, numbers, `+`, `−`, `*` and `/`. The line `include "stdgates.inc";` is accepted, and every standard gate below is already available.
 
-### 1. First Pass: Declarations & Sizing
-The parser traverses the tree to find all declaration nodes (`qubit_decl`, `bit_decl`, `bit_single_decl`). It registers classical variables and tracks the global physical qubit register size:
+Not supported yet, and reported as an error rather than ignored:
+- custom `gate` definitions and subroutines;
+- whole-register measurement (`c = measure q;`): measure one qubit at a time;
+- conditions on a whole register;
+- gates outside the list below, such as `u3`.
 
-```mermaid
-graph TD
-    AST[Lark AST] -->|Search Declarations| Qubit[qubit_decl: size, name]
-    AST -->|Search Declarations| Bit[bit_decl / bit_single_decl]
-    Qubit -->|Map Offset| RegMap[qubit_map: name -> offset]
-    RegMap -->|Initialize IR| QC[QuantumCircuit]
+> [!NOTE]
+> QVM currently runs `for i in [a:b]` for *a, a+1, …, b−1*, so `[0:4]` repeats the body **four** times. The OpenQASM 3 standard also includes *b*, which would be five times. Keep this in mind when moving circuits between tools; it is tracked for a fix as BL-016.
+
+### OpenQASM 2
+
+The older dialect works too: `qreg` / `creg` declarations (several classical registers are fine), gates, `measure q[0] -> c[0];`, `barrier`, and `if (c == 1) x q[0];`. The legacy gate name `u1` is read as `p`.
+
+### JSON
+
+A list of gates, each with a `name`, its `qubits` and optional `params` (angles in radians), plus the qubit count:
+
+```json
+{"nqubits": 2, "circuit": [{"name": "h", "qubits": [0]}, {"name": "cx", "qubits": [0, 1]}]}
 ```
 
-Since the QVM utilizes a single flat quantum array, named qubit registers are mapped to sequential indices. For example, declaring:
-```qasm
-qubit[2] q;
-qubit[3] r;
-```
-creates a mapping: `q[0]` $\to 0$, `q[1]` $\to 1$, `r[0]` $\to 2$, `r[1]` $\to 3$, `r[2]` $\to 4$. The global `QuantumCircuit` is initialized with $5$ qubits.
+## The gate set
 
-### 2. Second Pass: Operational Translation & Control flow
-The AST nodes are recursively processed. The parser handles complex classical logic and control structures, translating them into flat instructions:
+| Kind | Gates |
+| --- | --- |
+| One qubit, fixed | `h` `x` `y` `z` `id` `s` `sdg` `t` `tdg` `sx` `sxdg` |
+| One qubit, one angle | `rx` `ry` `rz` `p` |
+| Two qubits | `cx` `cz` `swap` · with one angle: `cp` `rxx` `rzz` |
+| Three qubits | `ccx` (also written `toffoli`) |
+| Multi-controlled shorthand | `mcx` `mcz` `mcp` `mcry` `mcrz` `mcrx` (last qubit is the target) |
+| Non-gates | `measure` `barrier` `delay` |
 
-```python
-def _process_node(self, node, current_condition):
-    # Process gates, measurements, loops, and conditional statements...
-```
+Every gate is checked as it is read: the right number of qubits, the right number of angles, and qubit indices inside the register. A mistake stops the run with a message such as *Gate 'cx' acts on 2 qubit(s), got 1*, plus its line and column, which the editor highlights.
 
-#### A. Direct Mapping & Conditions
-Basic gates (`gate_call` or `measurement`) are converted into operation dicts. If the current block is nested within an `if` block, a `condition` dictionary (e.g. `{"register": "c", "index": 0, "value": 1}`) is passed down and appended to the operation.
+## What the circuit looks like inside
 
-#### B. Range-based `for` loops (Compile-Time Unrolling)
-OpenQASM `for` loops are unrolled at parse-time. The parser evaluates the loop limits and repeats the body instructions:
-```python
-elif node.data == "for_loop":
-    start_val = int(node.children[1].children[0])
-    end_val = int(node.children[1].children[1])
-    program_block = node.children[2]
-    for _ in range(start_val, end_val):
-        for stmt in program_block.children:
-            self._process_node(stmt, current_condition)
-```
+Each operation in the IR is a small record: the gate `name`, its `qubits`, its `params` (angles), an optional `condition` (for `if`), and for measurements the `target_bit` it writes. Loops are unrolled, so `for` produces copies of its body. A `while` loop becomes a jump that is decided while the circuit runs.
 
-#### C. `while` loops (Program Counter Jumps)
-Since `while` loops cannot be unrolled at compile-time (their execution depends on run-time classical variables), they are mapped to structural jump instructions using labels:
-```python
-elif node.data == "while_loop":
-    condition = self._evaluate(node.children[0])
-    program_block = node.children[1]
-    label_id = self._label_counter
-    self._label_counter += 1
-    start_label = f"while_start_{label_id}"
-    
-    # 1. Emit starting label
-    self.qc.add_operation("label", [], label=start_label)
-    # 2. Process body statements
-    for stmt in program_block.children:
-        self._process_node(stmt, current_condition)
-    # 3. Emit conditional jump back to start
-    self.qc.add_operation("jump", [], condition=condition, jump_to=start_label)
+Angles can also be **symbolic parameters**, which is how variational algorithms tune a circuit without rebuilding it. See [Variational algorithms](/docs/700_Variational_Quantum_Algorithms).
+
+## Breaking big gates down
+
+Hardware only runs gates on one or two qubits, and real chips only connect certain pairs. So before a circuit meets a chip or a noise model, QVM rewrites it:
+
+1. **Multi-controlled shorthand is lowered.** For example, a three-qubit `mcx` becomes 8 CX gates plus single-qubit rotations.
+2. **Every Toffoli becomes six CX gates** plus single-qubit rotations, the standard exact recipe (equal to `ccx` up to an unobservable global phase). Conditions on a Toffoli are copied onto every piece.
+
+This happens whenever you pick a chip (before routing) or add noise. An ideal run without a chip keeps `ccx` whole, because the answer is identical and the circuit stays short. The **Circuit Diagram** shows the difference: **Logical (Input)** draws your `ccx`, while **Physical (Routed)** draws the CX gates that actually ran.
+
+```qasm device=fake_5q_drifting engine=density_matrix
+OPENQASM 3.0;
+qubit[3] q;
+bit[3] c;
+
+// One Toffoli: becomes 6 CX gates on the chip
+x q[0];
+x q[1];
+ccx q[0], q[1], q[2];
+
+c[0] = measure q[0];
+c[1] = measure q[1];
+c[2] = measure q[2];
 ```
 
----
+Open it in Studio, switch the diagram to **Physical (Routed)**, and count the CX gates.
 
-## 🧮 Classical Bitwise Operations
-The parser evaluates classical logical expressions and converts them into structured classical calculations (`classical_op` in the IR). 
+## Going the other way: export
 
-For example, a classical assignment like:
-```qasm
-c[1] = c[0] & ~d[0];
-```
-is parsed into a boolean tree and translated to:
-*   `op`: `&`
-*   `target`: `("c", 1)`
-*   `args`: `[("c", 0), {"op": "~", "args": [("d", 0)]}]` (nested logic is evaluated at run-time by the simulator's classical engine).
+**Export → OpenQASM 2.0 (Routed)** writes the circuit that actually ran, after routing, back out as OpenQASM 2.0 for other tools. Circuits with mid-circuit `if` logic cannot be written in OpenQASM 2.0, so QVM shows a warning instead of a wrong file.

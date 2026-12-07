@@ -87,6 +87,8 @@ function formatMathHtml(rawLatex) {
   s = s.replace(/\\right([|)\]}]|\\langle|\\rangle)/g, "$1");
   s = s.replace(/\\([A-Za-z]+)/g, (_, cmd) => (cmd in LATEX_SYMBOLS ? LATEX_SYMBOLS[cmd] : cmd));
   s = s.replace(/\\[,;! ]/g, " ");
+  // Escaped literals \$ \% \# \& (the & is already HTML-escaped at this point).
+  s = s.replace(/\\([$%#])/g, "$1").replace(/\\&amp;/g, "&amp;");
   // Superscripts and subscripts
   s = s.replace(/\^\{([^{}]+)\}/g, "<sup>$1</sup>");
   s = s.replace(/_\{([^{}]+)\}/g, "<sub>$1</sub>");
@@ -213,8 +215,12 @@ function isTableSeparator(line) {
 }
 
 function splitTableRow(line) {
-  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((cell) => cell.trim());
+  // GFM: "\|" is a literal pipe inside a cell, not a column break.
+  const trimmed = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return trimmed
+    .replace(/\\\|/g, "\u0001")
+    .split("|")
+    .map((cell) => cell.replace(/\u0001/g, "|").trim());
 }
 
 /**
