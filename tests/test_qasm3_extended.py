@@ -112,3 +112,55 @@ def test_barrier_on_an_undeclared_register_reports_its_position():
     with pytest.raises(QVMParseError, match="Undeclared qubit register 'z'") as info:
         OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[2] q;\nh q[0];\nbarrier z;\n")
     assert info.value.line == 4
+
+
+def _ops(qc):
+    return [(op["name"], op["qubits"], op.get("target_bit"), tuple(op.get("params") or ())) for op in qc.operations]
+
+
+def test_gates_broadcast_over_registers_like_the_indexed_form():
+    """BL-018: `h q;`, `cx q, r;` and `cx q[0], r;` mean the same as writing every index out."""
+    head = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[3] q;\nqubit[3] r;\nbit[3] c;\n'
+    broadcast = head + "h q;\ncx q, r;\ncx q[0], r;\nrz(pi/2) r;\nc = measure q;\n"
+    explicit = head + "".join(
+        [f"h q[{i}];\n" for i in range(3)]
+        + [f"cx q[{i}], r[{i}];\n" for i in range(3)]
+        + [f"cx q[0], r[{i}];\n" for i in range(3)]
+        + [f"rz(pi/2) r[{i}];\n" for i in range(3)]
+        + [f"c[{i}] = measure q[{i}];\n" for i in range(3)]
+    )
+    assert _ops(OpenQASM3Parser().parse(broadcast)) == _ops(OpenQASM3Parser().parse(explicit))
+
+
+def test_broadcast_keeps_conditions_and_works_in_loops():
+    src = (
+        'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[2] q;\nbit[2] c;\n'
+        "c[0] = measure q[0];\nif (c[0] == 1) { x q; }\nfor i in [0:1] { h q; }\n"
+    )
+    ops = OpenQASM3Parser().parse(src).operations
+    assert [(op["name"], op["qubits"]) for op in ops[1:3]] == [("x", [0]), ("x", [1])]
+    assert all(op["condition"] == {"register": "c", "index": 0, "value": 1} for op in ops[1:3])
+    assert [(op["name"], op["qubits"]) for op in ops[3:]] == [("h", [0]), ("h", [1])] * 2
+
+
+@pytest.mark.parametrize(
+    "line, message",
+    [
+        ("cx q, s;", "same size \\(got sizes 2, 3\\)"),
+        ("cx q[0], q;", "cx"),  # broadcasting would put q[0] on both ends of a CX
+        ("c = measure s;", "Cannot measure 2 qubits into 'c' \\(3 bits\\)"),
+        ("c[0] = measure q;", "needs a whole bit register on the left"),
+        ("c = measure q[0];", "'c' has 3 bits but one qubit is measured"),
+        ("d = measure q;", "Undeclared bit register 'd'"),
+    ],
+)
+def test_register_operands_that_do_not_fit_are_positioned_errors(line, message):
+    src = "OPENQASM 3.0;\nqubit[3] q;\nqubit[2] s;\nbit[3] c;\n" + line + "\n"
+    with pytest.raises(QVMParseError, match=message) as info:
+        OpenQASM3Parser().parse(src)
+    assert info.value.line == 5
+
+
+def test_single_bit_measurement_by_name_still_works():
+    qc = OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\nbit b;\nx q[0];\nb = measure q[0];\n")
+    assert qc.operations[-1]["target_bit"] == ("b", 0)

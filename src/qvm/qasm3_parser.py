@@ -172,15 +172,6 @@ class OpenQASM3Parser:
                 raise QVMParseError(f"Undeclared qubit register '{name}'", line=line, col=col)
             base, size = self.qubit_map[name]
             return list(range(base, base + size))
-        elif node.data == "barrier_list":
-            # Registers expand to all their qubits; a qubit named twice is listed once.
-            qubits: list[int] = []
-            for child in node.children:
-                value = self._evaluate(child)
-                for q in value if isinstance(value, list) else [value]:
-                    if q not in qubits:
-                        qubits.append(q)
-            return qubits
         elif node.data == "bit_idx":
             return (str(node.children[0]), int(node.children[1]))
         elif node.data == "bit_name":
@@ -205,6 +196,33 @@ class OpenQASM3Parser:
         # Default recursive evaluation
         res = [self._evaluate(c) for c in node.children]
         return res[0] if len(res) == 1 else res
+
+    @staticmethod
+    def _flatten_operands(operands) -> list[int]:
+        """Every qubit named by a list of operands (a qubit, or a register's qubits), each once, in order."""
+        qubits: list[int] = []
+        for value in operands:
+            for q in value if isinstance(value, list) else [value]:
+                if q not in qubits:
+                    qubits.append(q)
+        return qubits
+
+    @staticmethod
+    def _broadcast(operands) -> list[list[int]]:
+        """OpenQASM 3 gate broadcasting: one call per register index, single-qubit operands repeated.
+
+        ``h q;`` is ``h q[0]; h q[1]; ...``, ``cx q, r;`` pairs ``q[i]`` with ``r[i]``, and
+        ``cx q[0], r;`` uses ``q[0]`` as the control for every qubit of ``r``.
+        """
+        sizes = sorted({len(o) for o in operands if isinstance(o, list)})
+        if not sizes:
+            return [list(operands)]
+        if len(sizes) > 1:
+            raise QVMParseError(
+                "Registers in one gate call must have the same size "
+                f"(got sizes {', '.join(str(s) for s in sizes)})."
+            )
+        return [[o[i] if isinstance(o, list) else o for o in operands] for i in range(sizes[0])]
 
     @classmethod
     def _attach_position(cls, exc: QVMError, node) -> None:
@@ -237,8 +255,8 @@ class OpenQASM3Parser:
             try:
                 name = str(node.children[0])
                 params = self._evaluate(node.children[1]) if node.children[1] else []
-                qubits = self._evaluate(node.children[2])
-                self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
+                for qubits in self._broadcast(self._evaluate(node.children[2])):
+                    self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
             except QVMError as exc:
                 self._attach_position(exc, node)
                 raise
@@ -249,7 +267,10 @@ class OpenQASM3Parser:
 
         elif node.data == "barrier_call":
             try:
-                qubits = self._evaluate(node.children[0]) if node.children and node.children[0] is not None else list(range(self.qc.num_qubits))
+                if node.children and node.children[0] is not None:
+                    qubits = self._flatten_operands(self._evaluate(node.children[0]))
+                else:
+                    qubits = list(range(self.qc.num_qubits))
                 self.qc.add_operation("barrier", qubits=qubits, condition=current_condition)
             except QVMError as exc:
                 self._attach_position(exc, node)
@@ -261,9 +282,32 @@ class OpenQASM3Parser:
         
         elif node.data == "measurement":
             try:
-                target = self._evaluate(node.children[0])
-                q_phys = self._evaluate(node.children[1])
-                self.qc.add_operation("measure", qubits=[q_phys], target_bit=target, condition=current_condition)
+                target_node = node.children[0]
+                target = self._evaluate(target_node)
+                operand = self._evaluate(node.children[1])
+                reg = target[0]
+                reg_size = self.qc.classical_registers.get(reg)
+                if isinstance(operand, list):
+                    # c = measure q;  ->  c[i] = measure q[i] for every i
+                    if target_node.data != "bit_name":
+                        raise QVMParseError(
+                            f"Measuring a whole qubit register needs a whole bit register on the left, e.g. {reg} = measure q;"
+                        )
+                    if reg_size is None:
+                        raise QVMParseError(f"Undeclared bit register '{reg}'")
+                    if reg_size != len(operand):
+                        raise QVMParseError(
+                            f"Cannot measure {len(operand)} qubits into '{reg}' ({reg_size} bits): "
+                            "the registers must be the same size."
+                        )
+                    for i, q_phys in enumerate(operand):
+                        self.qc.add_operation("measure", qubits=[q_phys], target_bit=(reg, i), condition=current_condition)
+                else:
+                    if target_node.data == "bit_name" and reg_size is not None and reg_size > 1:
+                        raise QVMParseError(
+                            f"'{reg}' has {reg_size} bits but one qubit is measured; name the bit, e.g. {reg}[0] = measure q[0];"
+                        )
+                    self.qc.add_operation("measure", qubits=[operand], target_bit=target, condition=current_condition)
             except QVMError as exc:
                 self._attach_position(exc, node)
                 raise
@@ -330,7 +374,7 @@ class OpenQASM3Parser:
         
         elif node.data == "delay_call":
             dur = self._evaluate(node.children[0])
-            qubits = self._evaluate(node.children[1])
+            qubits = self._flatten_operands(self._evaluate(node.children[1]))
             self.qc.add_operation("delay", qubits=qubits, duration=dur, condition=current_condition)
             return
 

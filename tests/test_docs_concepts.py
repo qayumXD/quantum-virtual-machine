@@ -191,16 +191,21 @@ def test_rest_page_documents_every_route_and_field():
 
 
 def test_openqasm3_register_wide_statements_match_the_page():
-    """BL-017: the page says `barrier q;` works and that `c = measure q;` and `h q;` do not, yet."""
+    """BL-017/018: every register-wide example on the page parses to what the page says it means."""
     from qvm.qasm3_parser import OpenQASM3Parser
 
     text = _text(COMPILE)
-    head = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\n"
-    assert "`barrier q;` (a whole register)" in text
-    qc = OpenQASM3Parser().parse(head + "barrier q;\n")
-    assert [(op["name"], op["qubits"]) for op in qc.operations] == [("barrier", [0, 1])]
-    for unsupported in ("c = measure q;", "h q;"):
-        assert f"(`{unsupported}`)" in text
-        with pytest.raises(Exception):
-            OpenQASM3Parser().parse(head + unsupported + "\n")
+    head = "OPENQASM 3.0;\nqubit[2] q;\nqubit[2] r;\nbit[2] c;\n"
 
+    def ops(line):
+        return [(op["name"], op["qubits"], op.get("target_bit")) for op in OpenQASM3Parser().parse(head + line + "\n").operations]
+
+    assert "`barrier q;` (a whole register)" in text and ops("barrier q;") == [("barrier", [0, 1], None)]
+    assert "`h q;` (every qubit)" in text and ops("h q;") == [("h", [0], None), ("h", [1], None)]
+    assert "`cx q, r;` (q[0] with r[0], q[1] with r[1], …)" in text
+    assert ops("cx q, r;") == [("cx", [0, 2], None), ("cx", [1, 3], None)]
+    assert "`cx q[0], r;` (q[0] controls each qubit of r)" in text
+    assert ops("cx q[0], r;") == [("cx", [0, 2], None), ("cx", [0, 3], None)]
+    assert "`c = measure q;` (q[i] into c[i]; same size)" in text
+    assert ops("c = measure q;") == [("measure", [0], ("c", 0)), ("measure", [1], ("c", 1))]
+    assert "c = measure q;`): measure one qubit" not in text  # no longer listed as unsupported

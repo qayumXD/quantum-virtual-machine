@@ -23,19 +23,19 @@ declaration: "qubit" "[" INT "]" CNAME ";"  -> qubit_decl
            | "bit" CNAME ";"               -> bit_single_decl
 
 gate_call: CNAME ["(" arguments ")"] qubit_list ";"
-barrier_call: "barrier" [barrier_list] ";"
-// A barrier may name whole registers (`barrier q;`) as well as single qubits (OpenQASM 3 spec).
-barrier_list: barrier_operand ("," barrier_operand)*
-?barrier_operand: qubit
-                | CNAME -> qubit_register
+barrier_call: "barrier" [qubit_list] ";"
 arguments: expression ("," expression)*
-qubit_list: qubit ("," qubit)*
+// An operand is one qubit (`q[0]`) or a whole register (`q`), as the OpenQASM 3 spec allows.
+// Gates broadcast over register operands; barriers and delays cover every qubit named.
+qubit_list: qubit_operand ("," qubit_operand)*
+?qubit_operand: qubit
+              | CNAME -> qubit_register
 qubit: CNAME "[" INT "]"
 
 delay_call: "delay" "[" duration "]" qubit_list ";"
 duration: NUMBER CNAME
 
-measurement: bit_index "=" "measure" qubit ";"
+measurement: bit_index "=" "measure" qubit_operand ";"
 
 assignment: bit_index "=" boolean_expr ";"
 

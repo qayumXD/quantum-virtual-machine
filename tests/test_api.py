@@ -835,3 +835,11 @@ def test_inspect_enforces_size_limits_and_rejects_dynamic_circuits():
     bad = 'OPENQASM 3.0;\nqubit[1] q;\nfoo q[0];\n'
     r = client.post("/inspect", json={"source_type": "qasm", "qasm": bad})
     assert r.status_code == 400 and r.headers.get("X-QVM-Error-Line") == "3"
+
+
+def test_run_accepts_register_wide_qasm3():
+    """BL-018: a Bell pair written with register-wide statements runs like the indexed one."""
+    qasm = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nbarrier q;\nc = measure q;\n'
+    data = client.post("/run", json={"source_type": "qasm", "qasm": qasm, "shots": 1000, "seed": 42}).json()
+    assert data["logical_probabilities"] == pytest.approx([0.5, 0.0, 0.0, 0.5])
+    assert set(data["logical_counts"]) == {"00", "11"} and sum(data["logical_counts"].values()) == 1000

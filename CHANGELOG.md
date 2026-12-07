@@ -5,6 +5,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 ## Unreleased
 
 ### Changed
+- **OpenQASM 3 `c = measure q[0];` with a multi-bit `c` is now an error** (BL-018). It used to write silently into `c[0]`; the spec treats it as a size mismatch, so name the bit (`c[0] = measure q[0];`). A single `bit c;` still works.
 - **`/api/devices` `edge_error_stds` are the router's values.** Links without drift data report 0, not a made-up 0.002 (this affected `fake_5q` and `fake_7q`). New field `tls_profiles` gives each defect-prone link's spike chance and error levels.
 - **OpenQASM 3 `for` ranges include the end value** (BL-016). `for i in [a:b]` now runs for *a, a+1, …, b*, as the OpenQASM 3 specification requires. Up to 0.5.1, QVM left out *b*, so a loop written `[0:4]` ran 4 times and now runs 5. To keep the old repeat count, write `[0:3]`.
 - **Toffoli gates are decomposed before routing and before noisy simulation** (BL-015). On a chip, each `ccx` becomes six CX gates plus single-qubit gates, so it now picks up the chip's noise. Noisy results for Toffoli-heavy circuits are lower, and realistic. Ideal runs are unchanged.
@@ -14,6 +15,7 @@ Behaviour changes that can affect existing circuits, scripts or API clients. New
 
 ### Added
 - OpenQASM 3 `barrier` accepts whole registers (`barrier q;`, `barrier q, r[1];`), per the spec (BL-017).
+- OpenQASM 3 register-wide statements (BL-018): gates broadcast over registers (`h q;`, `cx q, r;`, `cx q[0], r;`) and `c = measure q;` measures q[i] into c[i].
 - **Step through** in Studio and `POST /inspect`: the ideal state after every circuit column, with amplitudes and a Bloch vector per qubit (up to 6 qubits, 200 columns). `Simulator.simulate` gains an `on_step` callback.
 - **Drift scrubber** under the Pre-Flight coupling map: link labels show μ + κσ√Δt and TLS links their spike chance; it shares Δt with Studio's Calibration Age.
 - **Share link** and **Pre-Flight report** tabs in Export: a `#s=` link carries the circuit and Studio settings (compressed, validated on load, never sent to a server); the report is Markdown with a .json twin.
