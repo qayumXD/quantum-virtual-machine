@@ -233,3 +233,40 @@ def test_compare_routers_checkpoint_stops_early():
     with pytest.raises(Stop):
         compare_routers(_ghz(3), DeviceBackend.fake_5q_drifting(), drift_draws=200, checkpoint=checkpoint)
     assert calls["n"] == 5
+
+
+def test_neyman_break_even_range_has_no_upper_limit_when_bias_gap_can_vanish():
+    """BL-012: a 25% larger residual bias leaving no gap must read 'no limit', not ~1e12 shots."""
+    from qvm.noise import NoiseChannel, NoiseModel
+
+    qc = QuantumCircuit(2)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    nm = NoiseModel()
+    nm.add_all_qubit_quantum_error(NoiseChannel.depolarizing(0.002), ["h"])
+    nm.add_all_qubit_quantum_error(NoiseChannel.depolarizing_2q(0.002), ["cx"])
+    for q in range(2):
+        nm.add_readout_error(np.array([[0.978, 0.022], [0.022, 0.978]]), [q])
+    h = evaluate_zne_help_vs_harm(qc, Hamiltonian.from_dict({"ZZ": 1.0}), nm, total_shots=1000, mitigate_readout=False)
+    lo, hi = h["min_recommended_shots_neyman_range"]
+    assert h["min_recommended_shots_neyman"] is not None and lo <= h["min_recommended_shots_neyman"]
+    assert hi is None
+    assert 1.25 * h["estimated_zne_residual_bias"] >= h["estimated_raw_bias"] > h["estimated_zne_residual_bias"]
+
+
+def test_borderline_verdict_flags_ci_crossing_a_threshold():
+    """BL-008: the verdict keeps its point-estimate threshold but says when the CI crosses one."""
+    from qvm.preflight import _verdict_is_borderline
+
+    assert _verdict_is_borderline("RECOMMENDED", [0.72, 0.80]) is True
+    assert _verdict_is_borderline("RECOMMENDED", [0.76, 0.80]) is False
+    assert _verdict_is_borderline("VIABLE", [0.71, 0.76]) is True
+    assert _verdict_is_borderline("VIABLE", [0.705, 0.74]) is False
+    assert _verdict_is_borderline("RISK / DO NOT RUN", [0.60, 0.71]) is True
+    assert _verdict_is_borderline("RISK / DO NOT RUN", [0.50, 0.65]) is False
+    qc = QuantumCircuit(2)
+    qc.add_operation("h", [0])
+    qc.add_operation("cx", [0, 1])
+    report = run_preflight_advisor(qc, drift_draws=10)
+    for row in report["topologies"]:
+        assert row["verdict_borderline"] == _verdict_is_borderline(row["verdict"], row["drift_risk_p5_ci"])

@@ -39,7 +39,7 @@ export function classifyTopologies(report) {
     const rCi = ci(r);
     const isBest = r === best;
     const tie = !isBest && bestCi && rCi && rCi[1] >= bestCi[0] && rCi[0] <= bestCi[1];
-    out.set(r.topology, { word, isBest, tie: Boolean(tie) });
+    out.set(r.topology, { word, isBest, tie: Boolean(tie), borderline: Boolean(r.verdict_borderline) });
   }
   return out;
 }
@@ -58,9 +58,11 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
 
   const minU = hvh.min_recommended_shots != null ? Number(hvh.min_recommended_shots).toLocaleString() : "N/A";
   const minN = hvh.min_recommended_shots_neyman != null ? Number(hvh.min_recommended_shots_neyman).toLocaleString() : "N/A";
+  // Upper bound is null when a slightly larger residual bias would mean ZNE never pays off.
+  const nRange = hvh.min_recommended_shots_neyman_range;
   const minNRange =
-    Array.isArray(hvh.min_recommended_shots_neyman_range) && hvh.min_recommended_shots_neyman_range.length === 2
-      ? ` (${Number(hvh.min_recommended_shots_neyman_range[0]).toLocaleString()}–${Number(hvh.min_recommended_shots_neyman_range[1]).toLocaleString()})`
+    Array.isArray(nRange) && nRange.length === 2 && nRange[0] != null
+      ? ` (${Number(nRange[0]).toLocaleString()}–${nRange[1] == null ? "no limit" : Number(nRange[1]).toLocaleString()})`
       : "";
   const neymanPct = hvh.neyman_shot_savings_pct != null ? `${Number(hvh.neyman_shot_savings_pct).toFixed(1)}%` : "—";
   const neymanAlloc = Array.isArray(hvh.neyman_shots) ? hvh.neyman_shots : [];
@@ -112,11 +114,15 @@ export function renderTopologyTable(tbodyEl, report) {
       const isRec = row.topology === report.recommended_topology;
       const cls = classes.get(row.topology);
       const verdictClass = cls.word === "GO" ? "badge-success" : cls.word === "CAUTION" ? "badge-warn" : "badge-error";
-      const marker = cls.isBest
-        ? ` <span class="badge badge-info">Best</span>`
-        : cls.tie
-          ? ` <span class="badge badge-neutral" title="Confidence range overlaps the best chip: the difference is within measurement noise">Tie</span>`
-          : "";
+      const marker =
+        (cls.isBest
+          ? ` <span class="badge badge-info">Best</span>`
+          : cls.tie
+            ? ` <span class="badge badge-neutral" title="Confidence range overlaps the best chip: the difference is within measurement noise">Tie</span>`
+            : "") +
+        (cls.borderline
+          ? ` <span class="badge badge-warn" title="The 95% range on worst-case fidelity crosses a verdict threshold">borderline</span>`
+          : "");
       const deltaP5 = (row.drift_risk_p5 - row.drift_hop_p5) * 100;
       const deltaStr = `${deltaP5 >= 0 ? "+" : ""}${deltaP5.toFixed(1)}%`;
       const driftNote =

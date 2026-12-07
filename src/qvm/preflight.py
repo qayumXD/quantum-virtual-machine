@@ -244,13 +244,16 @@ def evaluate_zne_help_vs_harm(
         min_shots_neyman = None
 
     # Sensitivity band (±25% residual-bias perturbation) so break-even shots convey real uncertainty
-    min_shots_neyman_range: Optional[List[int]] = None
+    min_shots_neyman_range: Optional[List[Optional[int]]] = None
     if min_shots_neyman is not None:
-        lo_gap = max(1e-12, bias_raw ** 2 - (1.25 * bias_zne) ** 2)
-        hi_gap = max(1e-12, bias_raw ** 2 - (0.75 * bias_zne) ** 2)
-        n_opt = int(math.ceil((eff_var_mult_neyman - 1.0) * h_var_scale / hi_gap))
-        n_cons = int(math.ceil((eff_var_mult_neyman - 1.0) * h_var_scale / lo_gap))
-        min_shots_neyman_range = [min(n_opt, n_cons), max(n_opt, n_cons)]
+        num = (eff_var_mult_neyman - 1.0) * h_var_scale
+        hi_gap = bias_raw ** 2 - (0.75 * bias_zne) ** 2
+        lo_gap = bias_raw ** 2 - (1.25 * bias_zne) ** 2
+        n_opt = int(math.ceil(num / max(1e-12, hi_gap)))
+        # If a 25% larger residual bias would leave no bias gap at all, ZNE may never pay off:
+        # report "no upper limit" (None) instead of a meaningless ~1e12 shots (BL-012).
+        n_cons = int(math.ceil(num / lo_gap)) if lo_gap > 1e-12 else None
+        min_shots_neyman_range = [n_opt, n_cons]
 
     if has_ro and not mitigate_readout and bias_ro >= 0.4 * max(bias_raw, 1e-9):
         verdict = "APPLY_REM_FIRST"
@@ -360,6 +363,24 @@ def _circuit_depth(circuit: QuantumCircuit) -> int:
         for q in qs:
             level[q] = start + 1
     return max(level, default=0)
+
+
+GO_P5_THRESHOLD = 0.75
+CAUTION_P5_THRESHOLD = 0.70
+
+
+def _verdict_is_borderline(verdict: str, p5_ci: Sequence[float]) -> bool:
+    """True when the 95% CI on p5 crosses a threshold this verdict depends on (BL-008).
+
+    The verdict itself still uses the p5 point estimate (stable, documented thresholds); this flag
+    says the data cannot rule out the neighbouring verdict, e.g. GO at 0.76 with CI 0.72-0.80.
+    """
+    lo, hi = float(p5_ci[0]), float(p5_ci[1])
+    if verdict == "RECOMMENDED":
+        return lo < GO_P5_THRESHOLD
+    if verdict == "VIABLE":
+        return lo < CAUTION_P5_THRESHOLD or hi >= GO_P5_THRESHOLD
+    return hi >= CAUTION_P5_THRESHOLD
 
 
 def _apply_degraded_override(
@@ -555,12 +576,13 @@ def run_preflight_advisor(
         p95_risk = float(np.percentile(arr_r, 95))
         p5_risk_ci = _bootstrap_percentile_ci(arr_r, q=5.0, rng=boot_rng)
         p5_hop_ci = _bootstrap_percentile_ci(arr_s, q=5.0, rng=boot_rng)
-        if p5_risk >= 0.75:
+        if p5_risk >= GO_P5_THRESHOLD:
             verdict = "RECOMMENDED"
-        elif p5_risk >= 0.70:
+        elif p5_risk >= CAUTION_P5_THRESHOLD:
             verdict = "VIABLE"
         else:
             verdict = "RISK / DO NOT RUN"
+        verdict_borderline = _verdict_is_borderline(verdict, p5_risk_ci)
 
         hvh = evaluate_zne_help_vs_harm(
             qc_risk,
@@ -607,6 +629,7 @@ def run_preflight_advisor(
                 "edges": [[u, v] for (u, v) in dev.topology],
                 "edge_errors": {f"{u}-{v}": float(arch.edge_errors.get((min(u, v), max(u, v)), 0.01)) for (u, v) in dev.topology},
                 "verdict": verdict,
+                "verdict_borderline": verdict_borderline,
                 "help_vs_harm": hvh,
             }
         )

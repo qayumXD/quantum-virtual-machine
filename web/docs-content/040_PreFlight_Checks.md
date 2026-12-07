@@ -52,6 +52,8 @@ The line underneath says whether to use error mitigation and what one run would 
 
 When two chips' confidence ranges overlap, the difference between them is within measurement noise. The card and the table say **tie** instead of pretending one chip is clearly better.
 
+The verdict compares the worst case's *point value* with the 75% and 70% lines. When its 95% confidence range crosses one of those lines, the card adds **Borderline** and the table shows a **borderline** marker: the data cannot rule out the neighbouring verdict, so add drift draws or turn on Deep 7Q DM Drift before relying on it.
+
 ## The coupling map
 
 **Interactive Hardware Coupling Map** draws the chip selected in Studio's **Device Profile** (or `fake_5q_drifting` as a preview when Studio is set to Ideal). Circles are qubits, lines are the links between them, and badges show where your qubits were placed.
@@ -70,7 +72,7 @@ Line colours show each link's two-qubit error rate: green up to 1.5%, amber from
 | **Hop p5 Tail** | Worst-case fidelity with SABRE routing. |
 | **Risk p5 Tail** | Worst-case fidelity with Risk-FSABRE, the gain over SABRE in brackets, and its 95% confidence range. |
 | **Verification** | **DM** means the fidelity was checked with an exact density-matrix simulation; **cal-ESP** means drift draws used a fast estimate calibrated against that exact check; **ESP** means the fast estimate only. |
-| **Verdict** | GO, CAUTION or BLOCK for that chip, with **Best** on the winner and **Tie** on chips that are statistically level with it. |
+| **Verdict** | GO, CAUTION or BLOCK for that chip, with **Best** on the winner, **Tie** on chips that are statistically level with it, and **borderline** when the confidence range crosses a verdict line. |
 
 **ZNE Help-vs-Harm & Neyman Shot Budget** answers *should I use zero-noise extrapolation?* ZNE removes some of the noise bias but makes results jumpier, so it only pays off with enough shots. The panel compares the expected error with and without ZNE at your shot count, shows the **break-even** shot count above which ZNE wins, and how to split shots across noise levels (*Neyman* allocation) to waste as few as possible.
 

@@ -106,7 +106,7 @@ This Bell-state request returns `"probabilities": [0.5, 0.0, 0.0, 0.5]` and `"lo
 | `vqa_evals_reference` | `100` | Runs for the offload saving (the Workbench sends 1) |
 | `seed` | `42` | Fixes the drift draws |
 
-The response lists every chip in `topologies` (routing gate counts, worst-case `drift_risk_p5` with `drift_risk_p5_ci`, exact fidelity where available, and `verdict`), plus `recommended_topology`, `help_vs_harm` and `cost_analysis`.
+The response lists every chip in `topologies` (routing gate counts, worst-case `drift_risk_p5` with `drift_risk_p5_ci`, exact fidelity where available, `verdict`, and `verdict_borderline` when that range crosses the 75% or 70% line), plus `recommended_topology`, `help_vs_harm` and `cost_analysis`.
 
 ## `POST /compare-routing`
 

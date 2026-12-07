@@ -625,6 +625,10 @@ function renderPreflightResults() {
   // Chips whose confidence range overlaps the winner's are statistically level with it.
   const ties = [...classifyTopologies(report).entries()].filter(([, c]) => c.tie).map(([name]) => name);
   const tieNote = ties.length ? ` Statistically tied with ${ties.join(", ")}.` : "";
+  // BL-008: the verdict uses the p5 point value; say so when its 95% range crosses a threshold.
+  const borderlineNote = bestRow?.verdict_borderline
+    ? " Borderline: the 95% range crosses a verdict threshold; use more drift draws or Deep 7Q DM Drift."
+    : "";
 
   const selectedPid = $("cfg-provider").value;
   const vendorRow =
@@ -651,7 +655,7 @@ function renderPreflightResults() {
     $("pf-summary-title").textContent = `BLOCK hardware run — best worst-case fidelity is ${p5Pct}% on ${bestRow?.topology || "all topologies"}`;
   }
 
-  $("pf-summary-sub").textContent = `${zneAction}${costNote}.${tieNote}`;
+  $("pf-summary-sub").textContent = `${zneAction}${costNote}.${tieNote}${borderlineNote}`;
   $("btn-apply-recommended").classList.remove("is-hidden");
   if ($("btn-preflight-inline")) {
     $("btn-preflight-inline").textContent = "Re-run Pre-Flight";
