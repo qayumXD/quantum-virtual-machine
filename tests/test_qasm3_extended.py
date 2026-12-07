@@ -1,5 +1,8 @@
 # tests/test_qasm3_extended.py
 import numpy as np
+import pytest
+
+from qvm.exceptions import QVMParseError
 from qvm.qasm3_parser import OpenQASM3Parser
 from qvm.simulator import Simulator
 
@@ -91,3 +94,21 @@ def test_unsupported_gate_keeps_its_type_and_gains_position():
         OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\n\nu3(1, 2, 3) q[0];\n")
     assert isinstance(info.value, QVMError)
     assert (info.value.line, info.value.col) == (4, 1)
+
+
+def test_barrier_accepts_whole_registers():
+    """BL-017: `barrier q;` names every qubit of a register, as the OpenQASM 3 spec allows."""
+    src = (
+        "OPENQASM 3.0;\nqubit[3] q;\nqubit[2] r;\n"
+        "h q[0];\nbarrier q;\nbarrier q, r[1], q[0];\nbarrier r;\nbarrier;\nbarrier q[2];\n"
+    )
+    qc = OpenQASM3Parser().parse(src)
+    barriers = [op["qubits"] for op in qc.operations if op["name"] == "barrier"]
+    # q is qubits 0-2 and r is 3-4; a qubit named twice is listed once.
+    assert barriers == [[0, 1, 2], [0, 1, 2, 4], [3, 4], [0, 1, 2, 3, 4], [2]]
+
+
+def test_barrier_on_an_undeclared_register_reports_its_position():
+    with pytest.raises(QVMParseError, match="Undeclared qubit register 'z'") as info:
+        OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[2] q;\nh q[0];\nbarrier z;\n")
+    assert info.value.line == 4

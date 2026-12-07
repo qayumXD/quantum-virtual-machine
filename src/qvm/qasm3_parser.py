@@ -165,6 +165,22 @@ class OpenQASM3Parser:
             return base + idx
         elif node.data == "qubit_list":
             return [self._evaluate(c) for c in node.children]
+        elif node.data == "qubit_register":
+            name = str(node.children[0])
+            if name not in self.qubit_map:
+                line, col = self._node_pos(node)
+                raise QVMParseError(f"Undeclared qubit register '{name}'", line=line, col=col)
+            base, size = self.qubit_map[name]
+            return list(range(base, base + size))
+        elif node.data == "barrier_list":
+            # Registers expand to all their qubits; a qubit named twice is listed once.
+            qubits: list[int] = []
+            for child in node.children:
+                value = self._evaluate(child)
+                for q in value if isinstance(value, list) else [value]:
+                    if q not in qubits:
+                        qubits.append(q)
+            return qubits
         elif node.data == "bit_idx":
             return (str(node.children[0]), int(node.children[1]))
         elif node.data == "bit_name":

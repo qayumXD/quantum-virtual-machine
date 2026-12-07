@@ -188,3 +188,19 @@ def test_rest_page_documents_every_route_and_field():
     data = client.post("/run", json=json.loads(example)).json()
     assert data["probabilities"] == pytest.approx([0.5, 0.0, 0.0, 0.5])
     assert data["logical_counts"] == {"00": 503, "11": 497} and '"logical_counts": {"00": 503, "11": 497}' in text
+
+
+def test_openqasm3_register_wide_statements_match_the_page():
+    """BL-017: the page says `barrier q;` works and that `c = measure q;` and `h q;` do not, yet."""
+    from qvm.qasm3_parser import OpenQASM3Parser
+
+    text = _text(COMPILE)
+    head = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\n"
+    assert "`barrier q;` (a whole register)" in text
+    qc = OpenQASM3Parser().parse(head + "barrier q;\n")
+    assert [(op["name"], op["qubits"]) for op in qc.operations] == [("barrier", [0, 1])]
+    for unsupported in ("c = measure q;", "h q;"):
+        assert f"(`{unsupported}`)" in text
+        with pytest.raises(Exception):
+            OpenQASM3Parser().parse(head + unsupported + "\n")
+

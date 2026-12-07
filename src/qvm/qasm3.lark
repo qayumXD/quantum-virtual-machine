@@ -23,7 +23,11 @@ declaration: "qubit" "[" INT "]" CNAME ";"  -> qubit_decl
            | "bit" CNAME ";"               -> bit_single_decl
 
 gate_call: CNAME ["(" arguments ")"] qubit_list ";"
-barrier_call: "barrier" [qubit_list] ";"
+barrier_call: "barrier" [barrier_list] ";"
+// A barrier may name whole registers (`barrier q;`) as well as single qubits (OpenQASM 3 spec).
+barrier_list: barrier_operand ("," barrier_operand)*
+?barrier_operand: qubit
+                | CNAME -> qubit_register
 arguments: expression ("," expression)*
 qubit_list: qubit ("," qubit)*
 qubit: CNAME "[" INT "]"

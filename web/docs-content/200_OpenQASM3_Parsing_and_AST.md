@@ -27,7 +27,7 @@ QVM reads the parts of OpenQASM 3 that describe circuits:
 | Measurement into one bit | `c[0] = measure q[0];` |
 | Conditions on one bit | `if (c[1] == 1) { x q[2]; }` |
 | Loops | `for i in [0:4] { sx q[0]; }` · `while (c[0] == 0) { … }` |
-| Barriers and delays | `barrier q[0], q[1];` · `delay[100ns] q[0];` |
+| Barriers and delays | `barrier q;` (a whole register) · `barrier q[0], q[1];` · `delay[100ns] q[0];` |
 | Classical bit logic (`&` and, `\|` or, `^` xor, `~` not) | `c[1] = c[0] & c[1];` |
 
 Angles can use `pi`, numbers, `+`, `−`, `*` and `/`. The line `include "stdgates.inc";` is accepted, and every standard gate below is already available.
@@ -35,6 +35,7 @@ Angles can use `pi`, numbers, `+`, `−`, `*` and `/`. The line `include "stdgat
 Not supported yet, and reported as an error rather than ignored:
 - custom `gate` definitions and subroutines;
 - whole-register measurement (`c = measure q;`): measure one qubit at a time;
+- a gate applied to a whole register (`h q;`): name each qubit, as in `h q[0]; h q[1];`;
 - conditions on a whole register;
 - gates outside the list below, such as `u3`.
 
