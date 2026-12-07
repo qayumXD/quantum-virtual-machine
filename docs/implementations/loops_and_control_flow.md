@@ -8,7 +8,7 @@ To support repetitive quantum algorithms (like Grover's iterations or Variationa
 ## 2. Implementation Strategy
 
 ### 2.1. Grammar
-*   **For Loops:** `for i in [start:end] { ... }` (Standard OpenQASM 3.0 range syntax).
+*   **For Loops:** `for i in [start:end] { ... }` (Standard OpenQASM 3.0 range syntax; both ends are included, so the body runs `end - start + 1` times).
 *   **While Loops:** `while(condition) { ... }` (Classical bit monitoring).
 
 ### 2.2. Execution (The Interpreter Pattern)

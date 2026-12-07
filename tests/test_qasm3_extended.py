@@ -78,3 +78,16 @@ def test_conditional_active_feedback():
 if __name__ == "__main__":
     import pytest
     pytest.main([__file__])
+
+
+def test_unsupported_gate_keeps_its_type_and_gains_position():
+    """BL-010: the parser must not hide UnsupportedGateError behind QVMParseError."""
+    import pytest
+
+    from qvm.exceptions import QVMError, UnsupportedGateError
+    from qvm.qasm3_parser import OpenQASM3Parser
+
+    with pytest.raises(UnsupportedGateError) as info:
+        OpenQASM3Parser().parse("OPENQASM 3.0;\nqubit[1] q;\n\nu3(1, 2, 3) q[0];\n")
+    assert isinstance(info.value, QVMError)
+    assert (info.value.line, info.value.col) == (4, 1)

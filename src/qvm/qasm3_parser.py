@@ -2,7 +2,7 @@
 from lark import Lark, Tree, Token
 import os
 import numpy as np
-from qvm.exceptions import QVMParseError
+from qvm.exceptions import QVMError, QVMParseError
 from qvm.ir import QuantumCircuit
 
 # Module-level cached parser — compiled once on import, reused for every parse call.
@@ -190,6 +190,15 @@ class OpenQASM3Parser:
         res = [self._evaluate(c) for c in node.children]
         return res[0] if len(res) == 1 else res
 
+    @classmethod
+    def _attach_position(cls, exc: QVMError, node) -> None:
+        """Give any QVM error the source line/column it came from, keeping its own type
+        (e.g. UnsupportedGateError stays UnsupportedGateError) so callers can still catch it."""
+        if getattr(exc, "line", None) is None:
+            line, col = cls._node_pos(node)
+            exc.line = line  # type: ignore[attr-defined]
+            exc.col = col  # type: ignore[attr-defined]
+
     @staticmethod
     def _node_pos(node) -> tuple[int | None, int | None]:
         """Extract 1-based (line, column) from a Lark Tree or Token."""
@@ -214,7 +223,8 @@ class OpenQASM3Parser:
                 params = self._evaluate(node.children[1]) if node.children[1] else []
                 qubits = self._evaluate(node.children[2])
                 self.qc.add_operation(name, qubits=qubits, params=params, condition=current_condition)
-            except QVMParseError:
+            except QVMError as exc:
+                self._attach_position(exc, node)
                 raise
             except Exception as exc:
                 line, col = self._node_pos(node)
@@ -225,7 +235,8 @@ class OpenQASM3Parser:
             try:
                 qubits = self._evaluate(node.children[0]) if node.children and node.children[0] is not None else list(range(self.qc.num_qubits))
                 self.qc.add_operation("barrier", qubits=qubits, condition=current_condition)
-            except QVMParseError:
+            except QVMError as exc:
+                self._attach_position(exc, node)
                 raise
             except Exception as exc:
                 line, col = self._node_pos(node)
@@ -237,7 +248,8 @@ class OpenQASM3Parser:
                 target = self._evaluate(node.children[0])
                 q_phys = self._evaluate(node.children[1])
                 self.qc.add_operation("measure", qubits=[q_phys], target_bit=target, condition=current_condition)
-            except QVMParseError:
+            except QVMError as exc:
+                self._attach_position(exc, node)
                 raise
             except Exception as exc:
                 line, col = self._node_pos(node)
