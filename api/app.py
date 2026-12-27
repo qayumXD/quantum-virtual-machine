@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hmac
+import importlib.metadata
 import io
 import logging
 import os
@@ -12,10 +13,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request, Response
@@ -48,7 +45,6 @@ from qvm.simulator import DensityMatrixSimulator, Simulator
 from qvm.stepper import StepThroughError, step_through
 from qvm.transpiler import Transpiler
 from qvm.util.export import to_openqasm2
-from qvm.visual import plot_circuit, plot_histogram
 
 try:
     from supabase import Client, create_client
@@ -68,6 +64,9 @@ MAX_INSPECT_COLUMNS = 200
 _PREFLIGHT_SLOTS = threading.BoundedSemaphore(
     max(1, int(os.environ.get("QVM_PREFLIGHT_MAX_CONCURRENT", "1") or "1"))
 )
+_RUN_SLOTS = threading.BoundedSemaphore(
+    max(1, int(os.environ.get("QVM_RUN_MAX_CONCURRENT", "4") or "4"))
+)
 
 
 def _preflight_budget_s() -> float:
@@ -77,7 +76,19 @@ def _preflight_budget_s() -> float:
     except ValueError:
         return 180.0
 
-QVM_VERSION = "0.5.1"
+
+def _run_budget_s() -> float:
+    """Wall-clock budget per /run request (seconds)."""
+    try:
+        return max(1e-6, float(os.environ.get("QVM_RUN_BUDGET_S", "60")))
+    except ValueError:
+        return 60.0
+
+
+try:
+    QVM_VERSION = importlib.metadata.version("quantum-virtual-machine")
+except importlib.metadata.PackageNotFoundError:
+    QVM_VERSION = "0.5.2"
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DOCS_DIR = (_REPO_ROOT / "web" / "docs-content").resolve()
 _DOC_SLUG_RE = re.compile(r"^[0-9A-Za-z_-]+$")
@@ -124,7 +135,7 @@ def _has_persistence_auth(authorization: Optional[str]) -> bool:
 
 class RunRequest(BaseModel):
     source_type: Literal["json", "qasm"] = Field("json", description="Input format")
-    circuit: Optional[List[dict]] = Field(None, description="Gate list when source_type=json")
+    circuit: Optional[List[dict]] = Field(None, max_length=10_000, description="Gate list when source_type=json")
     qasm: Optional[str] = Field(None, max_length=100_000, description="OpenQASM text when source_type=qasm")
     nqubits: Optional[int] = Field(None, ge=1, le=24, description="Number of qubits")
     transpile: bool = False
@@ -184,7 +195,7 @@ class RunResponse(BaseModel):
 
 class PreFlightRequest(BaseModel):
     source_type: Literal["json", "qasm"] = "qasm"
-    circuit: Optional[List[dict]] = None
+    circuit: Optional[List[dict]] = Field(None, max_length=10_000)
     qasm: Optional[str] = Field(None, max_length=100_000)
     nqubits: Optional[int] = Field(None, ge=1, le=24)
     total_shots: int = Field(1500, ge=10, le=100_000)
@@ -224,7 +235,7 @@ class InspectRequest(BaseModel):
 
 class CompareRoutingRequest(BaseModel):
     source_type: Literal["json", "qasm"] = "qasm"
-    circuit: Optional[List[dict]] = None
+    circuit: Optional[List[dict]] = Field(None, max_length=10_000)
     qasm: Optional[str] = Field(None, max_length=100_000)
     nqubits: Optional[int] = Field(None, ge=1, le=24)
     device: str = Field("fake_5q_drifting", max_length=64, description="Simulated chip id from /api/devices")
@@ -314,6 +325,10 @@ async def _security_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
+    if request.headers.get("x-forwarded-proto", "").lower() == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+        )
     # Only the Workbench gets the CSP; FastAPI's /docs and /redoc pages load their own CDN assets.
     if request.url.path.startswith("/web"):
         response.headers.setdefault("Content-Security-Policy", WORKBENCH_CSP)
@@ -572,6 +587,8 @@ def list_history(
 
 
 def fig_to_base64(fig):
+    import matplotlib.pyplot as plt
+
     buf = io.BytesIO()
     fig.savefig(buf, format="png", bbox_inches="tight")
     buf.seek(0)
@@ -749,8 +766,11 @@ def _run_compare_routing(req: "CompareRoutingRequest", checkpoint: Callable[[], 
         return report
     except HTTPException:
         raise  # budget / cancellation aborts keep their own status codes
-    except Exception as e:
+    except (QVMError, ValueError) as e:
         raise HTTPException(status_code=400, detail=f"Router comparison error: {e}")
+    except Exception:
+        logger.exception("Unhandled error in /compare-routing")
+        raise HTTPException(status_code=500, detail="Internal simulation error.")
 
 
 def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dict[str, Any]:
@@ -832,12 +852,37 @@ def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dic
         return report
     except HTTPException:
         raise  # budget / cancellation aborts keep their own status codes
-    except Exception as e:
+    except (QVMError, ValueError) as e:
         raise HTTPException(status_code=400, detail=f"Pre-flight error: {e}")
+    except Exception:
+        logger.exception("Unhandled error in /preflight")
+        raise HTTPException(status_code=500, detail="Internal simulation error.")
 
 
 @app.post("/run", response_model=RunResponse)
-def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
+async def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
+    if not _RUN_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Server is busy running other simulations. Retry shortly.",
+            headers={"Retry-After": "2"},
+        )
+    budget = _run_budget_s()
+    try:
+        return await asyncio.wait_for(
+            run_in_threadpool(_execute_run, req, authorization),
+            timeout=budget,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Simulation exceeded this server's {budget:.0f} s compute budget.",
+        )
+    finally:
+        _RUN_SLOTS.release()
+
+
+def _execute_run(req: RunRequest, authorization: Optional[str]) -> RunResponse:
     t0 = time.perf_counter()
     warnings_list: List[str] = []
 
@@ -1098,8 +1143,11 @@ def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Simulation error: {e}")
+    except (QVMError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"Simulation error: {e}")
+    except Exception:
+        logger.exception("Unhandled error in /run")
+        raise HTTPException(status_code=500, detail="Internal simulation error.")
 
     # Optional OpenQASM 2.0 export (strict interop: report warning rather than crashing dynamic loops)
     openqasm2_out = None
@@ -1113,6 +1161,11 @@ def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
     hist_b64 = None
     if req.include_plots:
         try:
+            import matplotlib
+
+            matplotlib.use("Agg")
+            from qvm.visual import plot_circuit, plot_histogram
+
             fig_c = plot_circuit(qc, title="Executed Physical Circuit")
             circuit_b64 = fig_to_base64(fig_c)
             if len(probs) > 0:

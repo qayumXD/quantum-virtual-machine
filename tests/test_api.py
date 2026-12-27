@@ -843,3 +843,39 @@ def test_run_accepts_register_wide_qasm3():
     data = client.post("/run", json={"source_type": "qasm", "qasm": qasm, "shots": 1000, "seed": 42}).json()
     assert data["logical_probabilities"] == pytest.approx([0.5, 0.0, 0.0, 0.5])
     assert set(data["logical_counts"]) == {"00", "11"} and sum(data["logical_counts"].values()) == 1000
+
+
+def test_api_qasm_qubit_cap_and_circuit_max_length():
+    """HIGH-06/HIGH-07/MED-01: API enforces qubit caps at parse time and JSON list max_length."""
+    qasm_32 = "OPENQASM 3.0;\nqubit[32] q;\nh q[0];\n"
+    assert client.post("/run", json={"source_type": "qasm", "qasm": qasm_32}).status_code == 400
+    assert client.post("/preflight", json={"source_type": "qasm", "qasm": qasm_32}).status_code == 400
+    qasm_loop = "OPENQASM 3.0;\nqubit[1] q;\nfor i in [0:500000] {\n  h q[0];\n}\n"
+    assert client.post("/run", json={"source_type": "qasm", "qasm": qasm_loop}).status_code == 400
+
+    too_big = [{"name": "x", "qubits": [0]}] * 10_001
+    for path in ("/run", "/preflight", "/compare-routing"):
+        resp = client.post(path, json={"source_type": "json", "nqubits": 1, "circuit": too_big})
+        assert resp.status_code == 422, path
+
+
+def test_api_sanitizes_unexpected_500_errors(monkeypatch):
+    """MED-02: Unexpected internal exceptions never leak raw tracebacks or secrets to clients."""
+    import api.app as app_mod
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("SECRET_INTERNAL_PATH=/etc/shadow")
+
+    monkeypatch.setattr(app_mod.Simulator, "simulate", _boom)
+    resp = client.post("/run", json={"source_type": "qasm", "qasm": BELL_QASM3, "include_plots": False})
+    assert resp.status_code == 500
+    assert resp.json()["detail"] == "Internal simulation error."
+    assert "SECRET_INTERNAL_PATH" not in resp.text
+
+
+def test_api_hsts_header_when_forwarded_https():
+    """LOW-06: HSTS is emitted behind HTTPS reverse proxies."""
+    r_https = client.get("/health", headers={"x-forwarded-proto": "https"})
+    assert r_https.headers.get("Strict-Transport-Security") == "max-age=63072000; includeSubDomains"
+    r_http = client.get("/health")
+    assert "Strict-Transport-Security" not in r_http.headers
