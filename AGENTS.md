@@ -37,7 +37,7 @@ A task or audit loop is complete only when all applicable criteria below pass:
   - Python test suite: `python3 -m pytest tests/ -q` passes with zero failures (report any skipped tests explicitly).
   - Algorithm corpus audit (when parsers, IR, simulators, or transpiler change): `python3 -m benchmarks.run_audit`.
   - Noise/routing/mitigation ablation (when `noise.py`, `transpiler.py`, `mitigation.py`, or `preflight.py` change): `python3 benchmarks/ablation_noise_routing.py`.
-  - Web UI verification (when `web/` changes): verify zero JS syntax errors (`node --check web/js/*.js`), `tests/test_api.py::test_static_client_served` passes, and live rendering meets [docs/ui-checklist.md](docs/ui-checklist.md). Run `ruff` / `mypy` once added to `pyproject.toml` `[dev]` (tracked in `docs/backlog.md`).
+  - Web UI verification (when `web/` changes): verify zero JS syntax errors (`node --check web/js/*.js`), `tests/test_api.py::test_static_client_served` passes, and live rendering meets [docs/ui-checklist.md](docs/ui-checklist.md). Run `ruff check src/qvm api tests` and `mypy src/qvm/exceptions.py src/qvm/cost.py` (tracked expansion in `docs/backlog.md`).
 - **Scientific & numerical invariants hold:** unitarity of clean gates, density-matrix trace $= 1$ and positive semi-definiteness (PSD), ideal unitary-folding state preservation, zero-noise convergence, and uniform-noise control checks where applicable.
 - **Audit severity gate:** Zero `Critical` or `High` findings remain in the latest audit.
 - **Security basics:**

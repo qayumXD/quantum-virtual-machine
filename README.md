@@ -166,7 +166,7 @@ Validation is eager: malformed arities (`cx` on one qubit), measurements into un
 | `DensityMatrixSimulator` | Exact noisy results, N ≤ 8 | Kraus channels applied exactly; used by **Add realistic noise** and Pre-Flight |
 | `MPSSimulator` | Low-entanglement circuits, 20+ qubits | SVD evolution with exact SWAP-routing of long-range gates — see [benchmark](docs/reports/benchmark_2026-08-24.md): GHZ-24 in 1.6 ms |
 
-Noise modeling supports depolarizing, amplitude damping, and phase damping channels plus eight simulated chip profiles with per-link error rates, calibration drift and TLS defect spikes (`fake_5q_drifting`, `fake_7q_hetero`, … and `ideal`). For a candid assessment of scaling limits beyond this range, see [`docs/production_readiness_analysis.md`](docs/production_readiness_analysis.md).
+Noise modeling supports depolarizing, amplitude damping, and phase damping channels plus eight simulated chip profiles with per-link error rates, calibration drift and TLS defect spikes (`fake_5q_drifting`, `fake_7q_hetero`, … and `ideal`). For the current audit and scaling assessment, see [`docs/reports/project_analysis_2026-12-27_1317.md`](docs/reports/project_analysis_2026-12-27_1317.md) (superseding the historical Milestone-1 [`docs/production_readiness_analysis.md`](docs/production_readiness_analysis.md)).
 
 ---
 

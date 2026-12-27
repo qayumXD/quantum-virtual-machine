@@ -100,7 +100,7 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 ### 14. Bit-String Display Order (Little-Endian Labels)
 - **Domain:** Quantum / Numerical
 - **Plain-English Definition:** A measured outcome over qubits q[0]…q[n-1] is written with the highest-numbered qubit first, so the rightmost character is q[0] (|01⟩ means q[1]=0, q[0]=1). Probabilities and sampled counts must use the same order, or the same outcome changes name when switching views. Sampled counts are keyed by *classical bits* (character i = c[i] in the API, shown rightmost-first in the chart). That differs from the sorted-physical-qubit order the samplers emit whenever routing or a `c[0] = measure q[1]` statement permutes them, so the API re-keys counts using the circuit's measure operations. MPS counts are converted from their highest-qubit-first keys too.
-- **Where in QVM:** `web/js/charts-svg.js` (`renderDistributionChart`), `api/app.py` (`_classical_bit_order`, `_mps_counts_to_measured_order`, `_marginalize_counts_to_logical`), `src/qvm/simulator.py` (`sample`)
+- **Where in QVM:** `web/js/charts-svg.js` (`renderDistributionChart`), `api/app.py` (`_classical_bit_order`, `_marginalize_counts_to_logical`), `src/qvm/simulator.py` (`sample`), `src/qvm/mps_simulator.py` (`sample`)
 - **Related Terms:** Logical-Register Marginalization
 - **Reference:** [Qiskit documentation — Bit-ordering in the Qiskit SDK](https://docs.quantum.ibm.com/guides/bit-ordering)
 
@@ -338,3 +338,38 @@ Living glossary maintained under Teaching Mode in [AGENTS.md](../AGENTS.md). **R
 - **Where in QVM:** `web/js/share.js` (`encodeShare`, `decodeShare`, `sanitizeSettings`, `SHARE_SETTINGS`), `web/js/app.js` (`loadSharedLink`, `captureStudioSettings`)
 - **Related Terms:** Content Security Policy (CSP), Security Headers & API-Origin Allowlist, Schema Input Validation (Pydantic)
 - **Reference:** [OWASP Cheat Sheet: Deserialization](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html)
+
+### 48. SABRE Active-Gate Locality, Per-Qubit Decay & Stagnation Guard
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Three termination invariants for heuristic SWAP routing: (1) consider only SWAP couplers touching the active front-layer two-qubit gate so idle low-error links cannot trap the search, (2) multiply candidate costs by per-qubit decay weights that rise on each SWAP and reset when a gate executes, and (3) fall back to direct shortest-path routing after `4 × N_phys` SWAPs without progress.
+- **Where in QVM:** `src/qvm/transpiler.py` (`_transpile_sabre`, `_transpile_fidelity`)
+- **Related Terms:** Qubit Routing (`SABRE` & `Risk-FSABRE`)
+- **Reference:** [Li et al., *Tackling the Qubit Mapping Problem for NISQ-Era Quantum Devices* (ASPLOS 2019)](https://arxiv.org/abs/1809.02573)
+
+### 49. Thermal Relaxation Channel ($T_1 / T_2$ Residual Dephasing)
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** Combining amplitude damping ($\gamma_{\text{ad}} = 1 - e^{-t/T_1}$) with phase damping requires residual pure dephasing $\gamma_{\text{pd}} = 1 - (1 - p_{\text{phase}})^2 / (1 - p_{\text{amplitude}})$ so off-diagonal coherence $\rho_{01}$ decays strictly as $e^{-t/T_2}$ (reducing to pure amplitude damping at $T_2 = 2T_1$).
+- **Where in QVM:** `src/qvm/noise.py` (`NoiseChannel.thermal_relaxation`)
+- **Related Terms:** Density Matrix & Kraus Operators
+- **Reference:** [Nielsen & Chuang, Quantum Computation and Quantum Information, §8.3.5 (Amplitude and phase damping)](https://doi.org/10.1017/CBO9780511976667)
+
+### 50. Little-Endian Pauli String Convention
+- **Domain:** Quantum / Numerical
+- **Plain-English Definition:** In QVM's tensor-product ordering, character index `i` of an `n`-qubit Pauli string acts on logical qubit `n - 1 - i` (so qubit `0` is the rightmost character, e.g. `"IZZ"` $= Z_1 \otimes Z_0$). Constructors (`pauli_z`, `pauli_x`, `zz_interaction`, `QAOA.maxcut_hamiltonian`) and circuit builders (`QAOA._apply_cost_term`) must agree on this indexing or asymmetric Hamiltonians yield flat or inverted landscapes.
+- **Where in QVM:** `src/qvm/observable.py`, `src/qvm/qaoa.py`
+- **Related Terms:** Bit-String Display Order (Little-Endian Labels)
+- **Reference:** [Qiskit documentation — Bit-ordering in the Qiskit SDK](https://docs.quantum.ibm.com/guides/bit-ordering)
+
+### 51. Defense-in-Depth Compute Envelope (OWASP API4)
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Enforcing resource ceilings at every layer of an exponential-cost simulation pipeline: Pydantic payload bounds (`max_length`), parse-time register and `for`-loop unroll caps, per-engine qubit limits, concurrency semaphores held until worker threads exit, wall-clock timeouts, and sanitized error responses.
+- **Where in QVM:** `src/qvm/qasm3_parser.py`, `src/qvm/parser.py`, `src/qvm/preflight.py`, `api/app.py` (`_RUN_SLOTS`, `_PREFLIGHT_SLOTS`, `_run_guarded_execute`)
+- **Related Terms:** Compute Budgets & Cooperative Cancellation (OWASP API4)
+- **Reference:** [OWASP API Security Top 10 (2023) — API4: Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/)
+
+### 52. WAI-ARIA Tablist Pattern & Dual-Theme Contrast Parity
+- **Domain:** Software Engineering / Security
+- **Plain-English Definition:** Accessible tabbed dialogs pair `role="tablist"` containers with `role="tab"` triggers toggling `aria-selected="true|false"` and a `role="tabpanel"` target, while maintaining ≥ 4.5:1 text contrast (WCAG 2.2 SC 1.4.3) across both Dark Instrument and Swiss Lab Light themes.
+- **Where in QVM:** `web/index.html`, `web/js/app.js`, `web/styles/tokens.css`, `web/js/topology-svg.js`
+- **Related Terms:** WCAG 2.2 AA
+- **Reference:** [W3C WAI-ARIA APG — Tabs Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)

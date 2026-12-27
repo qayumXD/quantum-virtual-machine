@@ -23,7 +23,7 @@ Unlike black-box cloud portals that bill per task/shot immediately or toy ideal-
 ## Operating Context
 
 - **Primary workspace:** Browser-based 3-mode Workbench SPA (`Studio`, `Pre-Flight & QPU Cost`, `Docs & History`) served directly by FastAPI at `/web/index.html` and deployed statically to Vercel backed by FastAPI on Render.
-- **Companion workflows:** Python API (`from qvm import ...`), CLI (`qvm`), Qiskit/Cirq bidirectional interop bridges, 17 bundled Markdown guides/tutorials with one-click `"Open in Studio"` QASM loading, and academic/FYP thesis & benchmark reporting (`benchmarks/run_audit.py`, `benchmarks/ablation_noise_routing.py`).
+- **Companion workflows:** Python API (`from qvm import ...`), CLI (`qvm`), Qiskit/Cirq bidirectional interop bridges, 23 bundled Markdown guides/tutorials with one-click `"Open in Studio"` QASM loading, and academic/FYP thesis & benchmark reporting (`benchmarks/run_audit.py`, `benchmarks/ablation_noise_routing.py`).
 - **Privacy & storage:** Local browser `localStorage` is the default run ledger; remote Supabase persistence is strictly opt-in behind Bearer token authentication.
 
 ## Capabilities and Constraints
@@ -42,9 +42,9 @@ Unlike black-box cloud portals that bill per task/shot immediately or toy ideal-
 
 ## Evidence on Hand
 
-- **Verified test suite & audits:** `tests/` (268 passing tests), `benchmarks/run_audit.py` (20-case cross-framework corpus audit), `benchmarks/ablation_noise_routing.py` + `benchmarks/ablation_results.json`.
-- **Hardware & pricing data:** Versioned calibration snapshots in `src/qvm/calibrations/` (`qiskit_generic_5q_v2.json`, `heavy_hex_7q_drift.json`) and offline pricing catalog in `src/qvm/pricing_catalog.json` (verified `2026-12-01`).
-- **Documentation corpus:** 17 Markdown guides & tutorials in `web/docs-content/` plus technical glossary in `docs/glossary.md`.
+- **Verified test suite & audits:** `tests/` (391+ passing tests across 34 modules), `benchmarks/run_audit.py` (20-case cross-framework corpus audit), `benchmarks/ablation_noise_routing.py` + `benchmarks/ablation_results.json`.
+- **Hardware & pricing data:** Versioned calibration snapshots in `src/qvm/calibrations/` (`generic_5q_v2_snapshot.json`, `heavy_hex_7q_drift_profile.json`) and offline pricing catalog in `src/qvm/pricing_catalog.json` (verified `2026-12-01`).
+- **Documentation corpus:** 23 Markdown guides & tutorials in `web/docs-content/` plus technical glossary in `docs/glossary.md`.
 - **Absences not to fabricate:** No live QPU hardware job submission API, no real customer testimonials, and no empirical IBM/Rigetti runtime-second telemetry logs yet.
 
 ## Product Principles

@@ -5,7 +5,8 @@ Param(
 )
 
 Write-Host "Starting QVM API at http://$Host:$Port ..."
-$reloadFlag = ""
-if ($Reload) { $reloadFlag = "--reload" }
+$env:PYTHONPATH = "src"
+$args = @("-m", "uvicorn", "api.app:app", "--host", $Host, "--port", "$Port")
+if ($Reload) { $args += "--reload" }
 
-python -m src.qvm.server --host $Host --port $Port $reloadFlag
+python @args

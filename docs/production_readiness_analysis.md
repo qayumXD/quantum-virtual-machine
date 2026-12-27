@@ -1,3 +1,5 @@
+> **Historical Document (Milestone 1):** This early gap analysis predates QVM's vectorized `einsum` kernels, cached LALR(1) OpenQASM 3 parser, Liouville density-matrix engine, autoregressive MPS sampling, and `v0.5.2` hardening sprint. For the current code-verified assessment, see [`docs/reports/project_analysis_2026-12-27_1317.md`](reports/project_analysis_2026-12-27_1317.md).
+
 # Architectural Gap Analysis & Production Readiness Evaluation of the Quantum Virtual Machine (QVM)
 
 **Document ID:** QVM-ARCH-2026-M1  

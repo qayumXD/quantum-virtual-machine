@@ -45,7 +45,7 @@ def main():
 
     # 4. Simulate the final physical circuit
     simulator = Simulator()
-    final_statevector = simulator.simulate(physical_circuit)
+    final_statevector, _ = simulator.simulate(physical_circuit)
     probabilities = simulator.get_probabilities(final_statevector)
     
     print("\n[4] Simulation Results:")

@@ -1,9 +1,8 @@
 """
 Cirq -> QVM IR demo.
 
-Builds a simple Bell circuit in Cirq, parses it into the lightweight
-QuantumCircuitIR (src/ir.py), and prints a JSON-compatible gate list that can
-be fed to the QVM CLI.
+Builds a simple Bell circuit in Cirq, imports it into QVM's canonical
+QuantumCircuit IR (qvm.ir.QuantumCircuit), and prints a JSON-compatible gate list.
 """
 
 import json
@@ -11,10 +10,10 @@ import json
 try:
     import cirq
 except ImportError:
-    print("Cirq is not installed. Install with: pip install cirq")
+    print("Cirq is not installed. Install with: pip install 'quantum-virtual-machine[cirq]'")
     raise SystemExit(1)
 
-from qvm.parser import CirqParser
+from qvm.ir import QuantumCircuit
 
 
 def main():
@@ -23,19 +22,18 @@ def main():
     print("Cirq circuit:")
     print(circuit)
 
-    ir = CirqParser().parse(circuit)
-    print("\nParsed IR:")
-    print(ir.to_dict())
+    qc = QuantumCircuit.from_cirq(circuit)
+    print("\nImported QVM IR:")
+    print(qc)
 
-    # Convert IR to the JSON gate list accepted by the QVM CLI
     gate_list = [
-        {"name": g.gate_type.lower(), "qubits": g.qubits, "params": g.params}
-        for g in ir.gates
+        {"name": op["name"], "qubits": op["qubits"], "params": op["params"]}
+        for op in qc.operations
     ]
     print("\nGate list for QVM CLI (JSON):")
     print(json.dumps(gate_list, indent=2))
     print("\nRun with:")
-    print("  python -m qvm.cli <json-file> --nqubits 2 --transpile")
+    print("  qvm <json-file> --nqubits 2 --transpile")
 
 
 if __name__ == "__main__":
