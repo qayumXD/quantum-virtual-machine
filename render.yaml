@@ -5,7 +5,14 @@ services:
     region: singapore
     plan: free
     branch: main
+    healthCheckPath: /health
     envVars:
+      - key: QVM_ENABLE_REMOTE_PERSISTENCE
+        value: "false"
+      # Optional: restrict CORS to your deployed Workbench origin(s), comma-separated.
+      # Leave unset to keep public read-only/stateless CORS wildcard (allow_credentials=False).
+      # - key: ALLOWED_ORIGINS
+      #   value: https://your-workbench.vercel.app
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY

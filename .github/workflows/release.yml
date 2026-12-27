@@ -22,10 +22,16 @@ jobs:
       - name: Install package + tooling
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,qiskit,cirq]" build twine
+          pip install -e ".[dev,qiskit,cirq,server]" build twine
 
-      - name: Unit + interop tests
-        run: python -m pytest tests/ -q --ignore=tests/test_api.py
+      - name: Lint (ruff critical checks)
+        run: ruff check src/ api/ tests/
+
+      - name: Web JS syntax check
+        run: for f in web/js/*.js; do node --check "$f" || exit 1; done
+
+      - name: Unit, API & interop tests
+        run: python -m pytest tests/ -q
 
       - name: Algorithm audit corpus
         run: python -m benchmarks.run_audit --all

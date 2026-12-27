@@ -21,9 +21,11 @@ artifacts to a GitHub release.
 # 0) clean tree on main, all green locally
 git status --short && pytest -q
 
-# 1) bump version in pyproject.toml (+ api/app.py /health payload)
+# 1) bump version in pyproject.toml, src/qvm/__init__.py, and web/index.html
+#    (api/app.py reads QVM_VERSION dynamically from importlib.metadata)
 sed -i 's/^version = ".*"/version = "X.Y.Z"/' pyproject.toml
-sed -i 's/"version": ".*",/"version": "X.Y.Z",/' api/app.py
+sed -i 's/^__version__ = ".*"/__version__ = "X.Y.Z"/' src/qvm/__init__.py
+sed -i 's/id="app-version-pill" class="badge badge-neutral">v[^<]*</id="app-version-pill" class="badge badge-neutral">vX.Y.Z</' web/index.html
 git commit -am "chore: bump version to X.Y.Z"
 
 # 2) tag and push — CI does the rest

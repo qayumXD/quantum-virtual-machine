@@ -5,12 +5,20 @@ Visualization module for the Quantum Virtual Machine.
 Provides headless-safe Matplotlib plotting for quantum circuits and histograms.
 """
 
-import matplotlib
+from qvm.exceptions import MissingBackendError
 
-if matplotlib.get_backend().lower() not in ("agg", "svg", "pdf", "ps", "cairo"):
-    matplotlib.use("Agg")
+try:
+    import matplotlib
 
-import matplotlib.pyplot as plt
+    if matplotlib.get_backend().lower() not in ("agg", "svg", "pdf", "ps", "cairo"):
+        matplotlib.use("Agg")
+
+    import matplotlib.pyplot as plt
+except ImportError as exc:
+    raise MissingBackendError(
+        "Matplotlib is required for qvm.visual. "
+        'Install it with: pip install "quantum-virtual-machine[viz]"'
+    ) from exc
 import numpy as np
 from qvm.ir import QuantumCircuit
 from qvm.parameter import resolve_param

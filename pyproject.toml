@@ -1,20 +1,19 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantum-virtual-machine"
-version = "0.5.1"
+version = "0.5.2"
 description = "Quantum Virtual Machine (QVM): OpenQASM ingestion, transpilation, statevector/MPS simulation, noise modeling, and Qiskit/Cirq interop"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "QVM Contributors" }]
 keywords = ["quantum", "simulator", "openqasm", "transpiler", "qiskit", "cirq"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -25,14 +24,15 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22",
+    "scipy>=1.9",
     "lark>=1.1",
 ]
 
 [project.optional-dependencies]
-qiskit = ["qiskit>=1.0,<3", "qiskit-aer>=0.14"]
+qiskit = ["qiskit>=1.0,<3", "qiskit-aer>=0.14", "sympy>=1.12"]
 cirq = ["cirq>=1.4,<2"]
 viz = ["matplotlib>=3.5"]
-server = ["fastapi>=0.109", "uvicorn>=0.23", "python-dotenv>=1.0", "supabase>=2.3"]
+server = ["fastapi>=0.109", "uvicorn>=0.23", "python-dotenv>=1.0", "supabase>=2.3", "matplotlib>=3.5"]
 dev = [
     "pytest>=7",
     "ruff>=0.6",

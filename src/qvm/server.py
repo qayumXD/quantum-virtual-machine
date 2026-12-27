@@ -6,10 +6,26 @@ Usage:
 """
 
 import argparse
-import uvicorn
+import importlib.util
+
+from qvm.exceptions import MissingBackendError
 
 
 def main():
+    try:
+        import uvicorn
+    except ImportError as exc:
+        raise MissingBackendError(
+            "FastAPI/uvicorn are required for qvm.server. "
+            'Install them with: pip install "quantum-virtual-machine[server]"'
+        ) from exc
+
+    if importlib.util.find_spec("api.app") is None:
+        raise MissingBackendError(
+            "The 'api' server package is not installed on PYTHONPATH. "
+            "Run from a repository checkout with PYTHONPATH=.:src uvicorn api.app:app."
+        )
+
     parser = argparse.ArgumentParser(description="Start QVM API server")
     parser.add_argument("--host", default="127.0.0.1", help="Host to bind")
     parser.add_argument("--port", type=int, default=8000, help="Port to bind")
