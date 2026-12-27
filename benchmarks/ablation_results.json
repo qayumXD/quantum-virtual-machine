@@ -1,12 +1,12 @@
 {
   "speedups": {
     "5q": {
-      "mc_1000_shots_ms": 7322.13,
-      "exact_dm_ms": 8.911
+      "mc_1000_shots_ms": 5577.65,
+      "exact_dm_ms": 4.869
     },
     "7q": {
-      "mc_1000_shots_ms": 9667.71,
-      "exact_dm_ms": 146.437
+      "mc_1000_shots_ms": 7518.23,
+      "exact_dm_ms": 139.568
     }
   },
   "q31_zne_ablation": {
@@ -890,5 +890,5 @@
     },
     "summary": "Best topology: fake_5q_drifting (p5 tail=90.30%, DM fid=91.37%, ZNE verdict=APPLY_REM_AND_ZNE)."
   },
-  "total_elapsed_s": 30.38
+  "total_elapsed_s": 25.45
 }
