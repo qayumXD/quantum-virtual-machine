@@ -859,6 +859,14 @@ def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dic
         raise HTTPException(status_code=500, detail="Internal simulation error.")
 
 
+def _run_guarded_execute(req: RunRequest, authorization: Optional[str]) -> RunResponse:
+    """Release the concurrency slot when the worker thread truly finishes, not on HTTP timeout."""
+    try:
+        return _execute_run(req, authorization)
+    finally:
+        _RUN_SLOTS.release()
+
+
 @app.post("/run", response_model=RunResponse)
 async def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
     if not _RUN_SLOTS.acquire(blocking=False):
@@ -870,7 +878,7 @@ async def run(req: RunRequest, authorization: Optional[str] = Header(default=Non
     budget = _run_budget_s()
     try:
         return await asyncio.wait_for(
-            run_in_threadpool(_execute_run, req, authorization),
+            run_in_threadpool(_run_guarded_execute, req, authorization),
             timeout=budget,
         )
     except asyncio.TimeoutError:
@@ -878,8 +886,10 @@ async def run(req: RunRequest, authorization: Optional[str] = Header(default=Non
             status_code=503,
             detail=f"Simulation exceeded this server's {budget:.0f} s compute budget.",
         )
-    finally:
-        _RUN_SLOTS.release()
+    except BaseException:
+        # Only release if threadpool dispatch itself failed before entering _run_guarded_execute;
+        # normally _run_guarded_execute releases in its own finally block.
+        raise
 
 
 def _execute_run(req: RunRequest, authorization: Optional[str]) -> RunResponse:
