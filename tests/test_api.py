@@ -82,11 +82,13 @@ def test_run_json_with_shots_and_noise():
 
 
 def test_root():
+    from qvm import __version__
+
     resp = client.get("/")
     assert resp.status_code == 200
     data = resp.json()
     assert "version" in data
-    assert data["version"] == "0.5.1"
+    assert data["version"] == __version__
     assert "frontend" in data
 
 
