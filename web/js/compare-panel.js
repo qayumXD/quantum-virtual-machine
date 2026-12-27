@@ -12,6 +12,7 @@ export const ROUTER_LABELS = {
   greedy: "Greedy",
 };
 
+const safeNum = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : "—");
 const routerName = (s) => ROUTER_LABELS[s] || s;
 const pct = (v) => `${(Number(v) * 100).toFixed(1)}%`;
 const pts = (v) => {
@@ -59,9 +60,9 @@ function armCard(arm, letter, report) {
     <section class="ab-arm" aria-labelledby="ab-arm-${letter}-title">
       <h3 class="ab-arm-title" id="ab-arm-${letter}-title"><span class="badge badge-info">${letter.toUpperCase()}</span> ${escapeHtml(routerName(arm.strategy))}</h3>
       <dl class="ab-stats">
-        <div><dt>SWAPs inserted</dt><dd>${arm.swaps}</dd></div>
-        <div><dt>CX gates</dt><dd>${arm.cx}</dd></div>
-        <div><dt>Depth</dt><dd>${arm.depth}</dd></div>
+        <div><dt>SWAPs inserted</dt><dd>${safeNum(arm.swaps)}</dd></div>
+        <div><dt>CX gates</dt><dd>${safeNum(arm.cx)}</dd></div>
+        <div><dt>Depth</dt><dd>${safeNum(arm.depth)}</dd></div>
         <div><dt>ESP (today's calibration)</dt><dd>${pct(arm.esp)}</dd></div>
         <div><dt>Fidelity (${fidNote})</dt><dd>${fid}</dd></div>
         <div><dt>Worst case p5 (95% CI)</dt><dd>${pct(arm.drift_p5)} <span class="mono-muted">(${pct(arm.drift_p5_ci[0])}–${pct(arm.drift_p5_ci[1])})</span></dd></div>
@@ -93,9 +94,9 @@ function pairedStrip(report, width = 640) {
     const fill = d > 1e-7 ? "var(--good)" : d < -1e-7 ? "var(--warn)" : "var(--text-muted)";
     svg += `<circle cx="${x.toFixed(1)}" cy="${52 + jitter}" r="3" fill="${fill}" opacity="0.8" />`;
   });
-  svg += `<text x="${padX}" y="90" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10.5">← ${escapeHtml(a)} better</text>`;
-  svg += `<text x="${w - padX}" y="90" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10.5">${escapeHtml(b)} better →</text>`;
-  svg += `<text x="${mid}" y="12" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10.5">0</text>`;
+  svg += `<text x="${padX}" y="90" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11.5">← ${escapeHtml(a)} better</text>`;
+  svg += `<text x="${w - padX}" y="90" text-anchor="end" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11.5">${escapeHtml(b)} better →</text>`;
+  svg += `<text x="${mid}" y="12" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="11.5">0</text>`;
   svg += `</svg>`;
   return svg;
 }
@@ -126,8 +127,8 @@ export function renderCompareResult(container, report) {
     <div class="ab-verdict ${tone}">
       <p class="ab-verdict-main">${escapeHtml(worst)}</p>
       <p class="ab-verdict-sub">${escapeHtml(typical)}</p>
-      <p class="ab-verdict-sub">${costLine}</p>
-      <p class="helper-hint">${escapeHtml(report.device)}${report.fault_injected ? " with your injected fault" : ""} · ${report.drift_draws} drift draws scored with ${method}. Worst case is the 5th percentile, so it rests on about ${Math.max(1, Math.round(report.drift_draws / 20))} of the worst draws.</p>
+      ${costLine ? `<p class="ab-verdict-sub">${costLine}</p>` : ""}
+      <p class="helper-hint">${escapeHtml(report.device)}${report.fault_injected ? " with your injected fault" : ""} · ${safeNum(report.drift_draws)} drift draws scored with ${method}. Worst case is the 5th percentile, so it rests on about ${Math.max(1, Math.round(Number(report.drift_draws) / 20))} of the worst draws.</p>
     </div>
     <figure class="ab-strip">
       ${pairedStrip(report, container.clientWidth)}

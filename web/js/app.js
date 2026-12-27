@@ -48,7 +48,10 @@ const state = {
   docs: [],
   activeDocSlug: null,
   lastRun: null,
+  lastIdealRun: null, // { code, logicalProbs } for dashed ideal-reference overlay on noisy runs
   lastPreflight: null,
+  preflightDirty: false,
+  studioDirty: false,
   inspector: null, // step-through: { data, code, pos, view } while open
   lastPreflightRequest: null, // the payload that produced lastPreflight (for the report)
   lastPreflightAt: null,
@@ -90,7 +93,7 @@ function markBackendOnline(version = null) {
   const healthText = $("health-text");
   if (healthDot) healthDot.className = "status-dot";
   if (healthText) {
-    healthText.textContent = state.backendVersion ? `Online · v${state.backendVersion}` : "Online";
+    healthText.textContent = "API Online";
   }
   const verPill = $("app-version-pill");
   if (verPill && state.backendVersion) verPill.textContent = `v${state.backendVersion}`;
@@ -149,6 +152,47 @@ function setStudioStale(stale) {
   const active = Boolean(stale && state.lastRun);
   stack.classList.toggle("is-stale", active);
   banner.classList.toggle("is-hidden", !active);
+}
+
+function markPreflightDirty(dirty) {
+  state.preflightDirty = Boolean(dirty && state.lastPreflight);
+  const pill = $("pf-dirty-pill");
+  const row = document.querySelector(".pf-verdict-row");
+  if (state.preflightDirty && row) {
+    if (!pill) {
+      const el = document.createElement("span");
+      el.id = "pf-dirty-pill";
+      el.className = "badge badge-warn";
+      el.textContent = "Inputs changed — re-run Pre-Flight";
+      row.appendChild(el);
+    } else {
+      pill.classList.remove("is-hidden");
+    }
+    if ($("btn-preflight-inline")) {
+      $("btn-preflight-inline").className = "btn btn-primary btn-sm";
+      $("btn-preflight-inline").textContent = "Re-run Pre-Flight";
+    }
+    if ($("btn-apply-recommended")) {
+      $("btn-apply-recommended").className = "btn btn-secondary";
+    }
+  } else {
+    if (pill) pill.classList.add("is-hidden");
+    if (state.lastPreflight && $("btn-preflight-inline")) {
+      $("btn-preflight-inline").className = "btn btn-secondary btn-sm";
+      $("btn-preflight-inline").textContent = "Re-run Pre-Flight";
+    }
+    if (state.lastPreflight && $("btn-apply-recommended")) {
+      $("btn-apply-recommended").className = "btn btn-primary";
+    }
+  }
+}
+
+function markStudioDirty(dirty) {
+  state.studioDirty = Boolean(dirty && state.lastRun);
+  const badge = $("noise-mode-badge");
+  if (!badge || !state.lastRun) return;
+  const base = badge.dataset.baseText || badge.textContent;
+  badge.textContent = state.studioDirty ? `${base} · Modified` : base;
 }
 
 function clearParseError() {
@@ -279,7 +323,9 @@ function renderActiveTopologyGraph() {
         $("cfg-degraded-edge").value = edgeStr;
         addLog(`Injected ${$("cfg-degraded-err").value}% TLS fault on edge (${edgeStr}). Re-run Pre-Flight to compare routing.`, "info");
       }
+      syncAdvSummary();
       renderActiveTopologyGraph();
+      markPreflightDirty(true);
     },
   });
 }
@@ -381,17 +427,32 @@ function renderNoiseMode(data) {
 
   if (noisy) {
     badge.className = "badge badge-warn";
-    badge.textContent = `Noisy · ${device || "custom channels"}`;
+    badge.dataset.baseText = `Noisy · ${device || "custom channels"}`;
+    badge.textContent = badge.dataset.baseText;
+    const idealProbs =
+      state.lastIdealRun && state.lastIdealRun.code === $("circuit-editor").value
+        ? state.lastIdealRun.logicalProbs
+        : null;
+    let dropNote = "";
+    if (idealProbs && Array.isArray(data.logical_probabilities) && data.logical_probabilities.length === idealProbs.length) {
+      let peakIdx = 0;
+      for (let i = 1; i < idealProbs.length; i++) if (idealProbs[i] > idealProbs[peakIdx]) peakIdx = i;
+      const drop = (idealProbs[peakIdx] - data.logical_probabilities[peakIdx]) * 100;
+      if (Number.isFinite(drop) && Math.abs(drop) >= 0.1) {
+        dropNote = ` Peak state dropped ${drop.toFixed(1)} points vs. ideal (dashed green markers).`;
+      }
+    }
     $("noise-step-text").textContent =
       (device
-        ? `Noisy simulation on ${device} (calibration ${staleness.toFixed(1)} h old). Compare with the ideal result to see what the hardware costs you.`
-        : "Noisy simulation with your custom noise channels.") + runsNote;
+        ? `Noisy simulation on ${device} (calibration ${staleness.toFixed(1)} h old).`
+        : "Noisy simulation with your custom noise channels.") + dropNote + runsNote;
     stepBtn.textContent = "Back to ideal";
     stepBtn.disabled = false;
     stepBtn.title = "Clear noise channels and re-run the noiseless (ideal) simulation";
   } else {
     badge.className = "badge badge-success";
-    badge.textContent = `Ideal · ${shown}`;
+    badge.dataset.baseText = `Ideal · ${shown}`;
+    badge.textContent = badge.dataset.baseText;
     if (targetDevice) {
       $("noise-step-text").textContent =
         `Ideal simulation: no hardware noise. See what ${targetDevice} does to this circuit.${runsNote}`;
@@ -434,12 +495,14 @@ function applyNoiseStep(target) {
   } else {
     $("cfg-device").value = "";
     $("cfg-engine").value = "statevector";
+    $("cfg-transpile").checked = false;
     $("cfg-zne").checked = false;
     ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
     state.circTab = "logical";
     setSegmented("data-circ-tab", "logical");
     addLog("Switched back to the ideal (noiseless) simulation.", "info");
   }
+  syncControlStates();
   renderActiveTopologyGraph();
   handleRun();
 }
@@ -448,7 +511,11 @@ function renderStudioResults() {
   const data = state.lastRun;
   if (!data) return;
 
-  renderWarnings(data.warnings || []);
+  const warningsOut = [...(data.warnings || [])];
+  if ($("cfg-zne").checked && !data.zne_details && data.expectation_value != null && !data.noise_summary) {
+    warningsOut.push("ZNE was skipped because this simulation is noiseless (Ideal). Select a Device Profile or add manual noise to run ZNE.");
+  }
+  renderWarnings(warningsOut);
   const snap = data._params || {};
   const snapEngine = snap.engine || $("cfg-engine").value;
   const snapDevice = snap.device || "";
@@ -468,13 +535,20 @@ function renderStudioResults() {
   // KPI 2: Expectation
   if (data.mitigated_expectation != null) {
     $("kpi-exp").textContent = Number(data.mitigated_expectation).toFixed(4);
-    $("kpi-exp-sub").textContent = `Raw: ${Number(data.expectation_value).toFixed(4)} (ZNE active)`;
+    const idealPart =
+      data.zne_details?.ideal_value != null
+        ? ` · Ideal ${Number(data.zne_details.ideal_value).toFixed(3)}`
+        : " (ZNE active)";
+    $("kpi-exp-sub").textContent = `Raw ${Number(data.expectation_value).toFixed(3)}${idealPart}`;
+    $("kpi-exp-sub").title = `Raw ${Number(data.expectation_value).toFixed(4)}${data.zne_details?.ideal_value != null ? ` · Ideal ${Number(data.zne_details.ideal_value).toFixed(4)}` : ""}`;
   } else if (data.expectation_value != null) {
     $("kpi-exp").textContent = Number(data.expectation_value).toFixed(4);
     $("kpi-exp-sub").textContent = data.noise_summary ? "Raw noisy expectation" : "Exact ideal expectation";
+    $("kpi-exp-sub").title = "";
   } else {
     $("kpi-exp").textContent = "—";
     $("kpi-exp-sub").textContent = "Set Pauli observable";
+    $("kpi-exp-sub").title = "";
   }
 
   // KPI 3: Routing overhead
@@ -496,7 +570,13 @@ function renderStudioResults() {
 
   // Distribution chart (logical register by default; routing undone)
   syncRegisterToggle(data);
-  renderDistributionChart($("dist-chart-container"), data, state.distTab, state.regTab);
+  const idealOverlay =
+    data.noise_summary && state.lastIdealRun && state.lastIdealRun.code === $("circuit-editor").value
+      ? state.lastIdealRun.logicalProbs
+      : null;
+  renderDistributionChart($("dist-chart-container"), data, state.distTab, state.regTab, {
+    idealProbs: idealOverlay,
+  });
   renderNoiseMode(data);
 
   // Classical memory bar
@@ -527,7 +607,10 @@ function renderStudioResults() {
   const zneCard = $("card-zne-curve");
   if (data.zne_details) {
     zneCard.classList.remove("is-hidden");
-    $("zne-badge").textContent = data.zne_details.readout_mitigated ? "REM + ZNE" : "ZNE Only";
+    const modeLabel = data.zne_details.readout_mitigated ? "REM + ZNE" : "ZNE Only";
+    const harms = data.help_vs_harm?.zne_helps === false;
+    $("zne-badge").className = harms ? "badge badge-warn" : "badge badge-success";
+    $("zne-badge").textContent = harms ? `${modeLabel} · High shot variance` : modeLabel;
     renderZneCurveSvg($("zne-chart-container"), data.zne_details);
   } else {
     zneCard.classList.add("is-hidden");
@@ -536,6 +619,7 @@ function renderStudioResults() {
   // Also refresh cost table & topology map with latest data
   if (data.cost_analysis) {
     renderCostTable($("cost-vendor-tbody"), $("cost-catalog-date"), data.cost_analysis, selectedPid);
+    bindCostRowClicks();
   }
   renderActiveTopologyGraph();
 }
@@ -691,6 +775,7 @@ function renderPreflightResults() {
   $("pf-elapsed-tag").textContent = report.execution_time_ms ? `${report.execution_time_ms} ms · ${report.drift_mode || "auto"}` : "";
 
   renderTopologyTable($("pf-topo-tbody"), report);
+  bindTopologyRowClicks();
   renderHelpVsHarmPanel($("hvh-panel-body"), $("hvh-verdict-badge"), report.help_vs_harm);
   renderShotExplorerFor(report, selectedPid);
   renderCostTable(
@@ -699,7 +784,9 @@ function renderPreflightResults() {
     report.cost_analysis,
     selectedPid
   );
+  bindCostRowClicks();
   renderActiveTopologyGraph();
+  markPreflightDirty(false);
   // Natural next question after a verdict: how much did routing matter on the winning chip?
   populateCompareDevices(state.devices.find((d) => d.name === report.recommended_topology)?.id);
 }
@@ -742,6 +829,9 @@ async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
       engine: payload.engine,
     };
     state.lastRun = data;
+    if (!data.noise_summary && Array.isArray(data.logical_probabilities) && data.logical_probabilities.length) {
+      state.lastIdealRun = { code: $("circuit-editor").value, logicalProbs: data.logical_probabilities };
+    }
 
     const selectedPid = $("cfg-provider").value;
     const vendorRow = data.cost_analysis?.vendors?.find((v) => v.provider_id === selectedPid) || data.cost_analysis?.vendors?.[0];
@@ -752,6 +842,10 @@ async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
         engine: payload.engine,
         num_qubits: data.nqubits,
         num_gates: data.transpiled_operations.length,
+        device: payload.device_backend || "",
+        routing: payload.transpile ? payload.routing : "none",
+        code: $("circuit-editor").value.slice(0, 8000),
+        settings: captureStudioSettings(),
         shots: payload.shots,
         execution_time_ms: data.execution_time_ms,
         saved_usd: savedUsd,
@@ -759,6 +853,7 @@ async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
     }
 
     renderStudioResults();
+    markStudioDirty(false);
     setStudioStale(false);
     if (!isAutoInit) revealOnNarrow("panel-studio-cards");
     addLog(
@@ -774,8 +869,17 @@ async function handleRun({ isAutoInit = false, sharedLink = false } = {}) {
     if (err.aborted) {
       addLog("Simulation cancelled by user.", "info");
       announce("Simulation cancelled.");
-    } else {
+    } else if (err.status === 400 || err.status === 422 || (!err.status && !err.isNetwork)) {
       showParseError(err, { markStale: true });
+      addLog(`Simulation failed: ${err.message}`, "error");
+      announce(`Simulation failed: ${err.message}`);
+    } else {
+      renderWarnings([err.message]);
+      if (err.isNetwork) {
+        $("cold-start-banner")?.classList.remove("is-hidden");
+        $("cold-start-text").textContent = err.message;
+        $("btn-health-retry")?.classList.remove("is-hidden");
+      }
       addLog(`Simulation failed: ${err.message}`, "error");
       announce(`Simulation failed: ${err.message}`);
     }
@@ -985,15 +1089,20 @@ async function handlePreflight() {
     if (err.aborted) {
       addLog("Pre-Flight check cancelled by user (the server stops its sweep too).", "info");
       announce("Pre-flight check cancelled.");
-    } else if (err.status === 429 || err.status === 503) {
-      // Server compute limits (busy slot / time budget) are not circuit errors: no editor banner.
-      $("pf-summary-sub").textContent = `Pre-Flight not completed: ${err.message}`;
-      addLog(`Pre-Flight not completed (HTTP ${err.status}): ${err.message}`, "error");
-      announce(`Pre-flight not completed: ${err.message}`);
-    } else {
+    } else if (err.status === 400 || err.status === 422) {
       showParseError(err);
       addLog(`Pre-Flight failed: ${err.message}`, "error");
       announce(`Pre-flight failed: ${err.message}`);
+    } else {
+      // Network, 429, 500, and 503 errors are not circuit syntax errors.
+      $("pf-summary-sub").textContent = `Pre-Flight not completed: ${err.message}`;
+      if (err.isNetwork) {
+        $("cold-start-banner")?.classList.remove("is-hidden");
+        $("cold-start-text").textContent = err.message;
+        $("btn-health-retry")?.classList.remove("is-hidden");
+      }
+      addLog(`Pre-Flight not completed${err.status ? ` (HTTP ${err.status})` : ""}: ${err.message}`, "error");
+      announce(`Pre-flight not completed: ${err.message}`);
     }
   } finally {
     window.clearInterval(timerId);
@@ -1024,7 +1133,10 @@ function setMode(mode) {
     $("btn-preflight").classList.toggle("is-hidden", mode === "preflight");
     renderActiveTopologyGraph();
   } else if (state.docTab === "history") {
-    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), {
+      isStillWanted: historyTabIsOpen,
+      onLoadLocal: loadHistoryEntry,
+    });
   } else if (!state.activeDocSlug && state.docs.length) {
     openDoc(state.docs[0].slug);
   }
@@ -1104,11 +1216,11 @@ function openQasmInStudio(code, settings, title) {
     $(id).dispatchEvent(new Event("input", { bubbles: true })); // refresh the κ / Δt labels
   }
   $("cfg-transpile").checked = Boolean(settings.device);
+  $("cfg-degraded-edge").value = "";
+  ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
   $("cfg-pauli").value = settings.observable || ""; // never keep an observable sized for another circuit
   $("cfg-zne").checked = Boolean(settings.zne);
-  if (!settings.device) {
-    ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
-  }
+  syncControlStates();
   state.circTab = settings.device ? "physical" : "logical";
   setSegmented("data-circ-tab", state.circTab);
   clearParseError();
@@ -1170,23 +1282,143 @@ async function openDoc(slug, { updateHash = true } = {}) {
   }
 }
 
-function applyPreset(presetId) {
+function syncAdvSummary() {
+  const k = Number($("cfg-kappa").value).toFixed(1);
+  const dt = Number($("cfg-staleness").value).toFixed(1);
+  $("val-kappa").textContent = k;
+  $("val-staleness").textContent = dt;
+  const extras = [];
+  if ($("cfg-zne").checked) extras.push("ZNE");
+  const fault = $("cfg-degraded-edge").value.trim().replace(/\s+/g, "");
+  if (fault) extras.push(`FAULT(${fault})`);
+  $("adv-summary-tag").textContent = [`κ=${k}`, `Δt=${dt}h`, ...extras].join(" · ");
+  // The coupling map's drift scrubber is the same setting as Studio's Calibration Age.
+  $("topo-staleness").value = $("cfg-staleness").value;
+  $("topo-staleness-out").textContent = `${dt} h`;
+  $("topo-staleness").setAttribute("aria-valuetext", `${dt} hours since calibration`);
+  $("topo-kappa-tag").textContent = `κ = ${k}`;
+}
+
+function loadHistoryEntry(entry) {
+  if (!entry || !entry.code) return;
+  $("circuit-editor").value = entry.code;
+  $("cfg-degraded-edge").value = "";
+  ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
+  if (entry.settings && typeof entry.settings === "object") {
+    for (const [key, value] of Object.entries(entry.settings)) {
+      const def = SHARE_SETTINGS[key];
+      if (!def) continue;
+      const el = $(def[0]);
+      if (!el) continue;
+      if (def[1] === "bool") el.checked = Boolean(value);
+      else if (def[1] !== "select" || [...el.options].some((o) => o.value === String(value))) {
+        el.value = String(value);
+      }
+    }
+  } else {
+    $("cfg-engine").value = entry.engine || "statevector";
+    $("cfg-device").value = entry.device || "";
+    $("cfg-shots").value = String(entry.shots ?? 1000);
+    $("cfg-transpile").checked = Boolean(entry.device);
+  }
+  syncControlStates();
+  syncAdvSummary();
+  state.circTab = $("cfg-device").value ? "physical" : "logical";
+  setSegmented("data-circ-tab", state.circTab);
+  clearParseError();
+  setMode("studio");
+  renderActiveTopologyGraph();
+  addLog(`Loaded saved run from history (${$("cfg-device").value || "ideal"}, ${$("cfg-engine").value}).`, "info");
+  handleRun();
+}
+
+function syncControlStates() {
+  const hasDevice = Boolean($("cfg-device").value);
+  ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.disabled = hasDevice;
+    el.title = hasDevice
+      ? "Disabled while a hardware device profile is selected; switch Device Profile to Ideal to use manual noise channels"
+      : "";
+  });
+  const doTranspile = Boolean($("cfg-transpile").checked);
+  ["cfg-routing", "cfg-restore-mapping"].forEach((id) => {
+    const el = $(id);
+    if (el) el.disabled = !doTranspile;
+  });
+}
+
+function bindTopologyRowClicks() {
+  document.querySelectorAll("#pf-topo-tbody tr[data-topo]").forEach((row) => {
+    const activate = () => {
+      const name = row.dataset.topo;
+      const dev = state.devices.find((d) => d.id === name || d.name === name);
+      if (!dev) return;
+      if ([...$("cfg-device").options].some((o) => o.value === dev.id)) {
+        $("cfg-device").value = dev.id;
+        syncControlStates();
+      }
+      populateCompareDevices(dev.id);
+      renderActiveTopologyGraph();
+      addLog(`Inspecting ${dev.name} on the coupling map.`, "info");
+    };
+    row.addEventListener("click", activate);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activate();
+      }
+    });
+  });
+}
+
+function bindCostRowClicks() {
+  document.querySelectorAll("#cost-vendor-tbody tr[data-provider-id]").forEach((row) => {
+    const activate = () => {
+      const pid = row.dataset.providerId;
+      if (!pid || ![...$("cfg-provider").options].some((o) => o.value === pid)) return;
+      $("cfg-provider").value = pid;
+      $("cfg-provider").dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    row.addEventListener("click", activate);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activate();
+      }
+    });
+  });
+}
+
+function applyPreset(presetId, { autoRun = false } = {}) {
   const p = PRESETS.find((x) => x.id === presetId);
   if (!p) return;
   $("circuit-editor").value = p.code;
   $("cfg-engine").value = p.engine;
   $("cfg-device").value = p.device;
   $("cfg-routing").value = p.routing;
+  $("cfg-transpile").checked = Boolean(p.device);
+  $("cfg-degraded-edge").value = "";
+  ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
   $("cfg-shots").value = String(p.shots);
   if ($("cfg-vqa-evals")) $("cfg-vqa-evals").value = String(p.vqaEvals ?? 1);
   $("cfg-pauli").value = p.pauli;
   $("cfg-zne").checked = Boolean(p.zne);
+  $("preset-select").value = presetId;
+  if (state.inspector) closeInspector({ redraw: false });
   state.circTab = p.device ? "physical" : "logical";
   setSegmented("data-circ-tab", state.circTab);
   clearParseError();
   setStudioStale(false);
+  syncControlStates();
+  if (typeof syncAdvSummary === "function") syncAdvSummary();
   renderActiveTopologyGraph();
   addLog(`Loaded preset: ${p.label}`, "info");
+  if (autoRun) {
+    if (state.mode === "preflight") handlePreflight();
+    else handleRun();
+  }
 }
 
 let exportRenderToken = 0;
@@ -1245,9 +1477,18 @@ async function renderExportContent() {
   box.classList.toggle("is-wrapped", state.exportTab === "link");
   setExportDownloads([]);
   if (state.exportTab === "qasm2") {
-    box.textContent =
-      state.lastRun?.openqasm2 ||
-      "// Run Simulation first to generate routed OpenQASM 2.0 export.";
+    if (state.lastRun?.openqasm2) {
+      box.textContent = state.lastRun.openqasm2;
+      setExportDownloads([["qasm2", "Download routed .qasm"]]);
+    } else if (state.lastRun) {
+      const warn = (state.lastRun.warnings || []).find((w) => w.includes("OpenQASM 2.0"));
+      box.textContent = `// ${warn || "OpenQASM 2.0 export is unavailable for this circuit."}`;
+      $("btn-export-copy").disabled = true;
+      setExportDownloads([["qasm", "Download QASM 3 .qasm"]]);
+    } else {
+      box.textContent = "// Run Simulation first to generate routed OpenQASM 2.0 export.";
+      $("btn-export-copy").disabled = true;
+    }
   } else if (state.exportTab === "curl") {
     let payloadStr = "{}";
     try {
@@ -1255,7 +1496,8 @@ async function renderExportContent() {
     } catch (e) {
       payloadStr = `// Invalid input: ${e.message}`;
     }
-    box.textContent = `curl -X POST ${API_BASE}/run \\\n  -H "Content-Type: application/json" \\\n  -d '${payloadStr}'`;
+    const safePayload = payloadStr.replace(/'/g, "'\\''");
+    box.textContent = `curl -X POST ${API_BASE}/run \\\n  -H "Content-Type: application/json" \\\n  -d '${safePayload}'`;
   } else if (state.exportTab === "link") {
     box.textContent = "Building link…";
     let url;
@@ -1299,6 +1541,8 @@ function handleExportDownload(kind) {
   const stamp = new Date().toISOString().slice(0, 10);
   if (kind === "qasm") {
     downloadText(`qvm-circuit-${stamp}.qasm`, $("circuit-editor").value, "text/plain");
+  } else if (kind === "qasm2" && state.lastRun?.openqasm2) {
+    downloadText(`qvm-routed-${stamp}.qasm`, state.lastRun.openqasm2, "text/plain");
   } else if (kind === "md" && state.lastPreflight) {
     downloadText(`qvm-preflight-${stamp}.md`, $("export-code-box").textContent, "text/markdown");
   } else if (kind === "json" && state.lastPreflight) {
@@ -1319,6 +1563,8 @@ async function loadSharedLink(token) {
     return false;
   }
   $("circuit-editor").value = shared.code;
+  $("cfg-degraded-edge").value = "";
+  ["cfg-depol", "cfg-readout", "cfg-amp", "cfg-phase"].forEach((id) => ($(id).value = "0"));
   let skipped = shared.dropped;
   for (const [key, value] of Object.entries(shared.settings)) {
     const [id, kind] = SHARE_SETTINGS[key];
@@ -1331,6 +1577,7 @@ async function loadSharedLink(token) {
   }
   state.circTab = $("cfg-device").value ? "physical" : "logical";
   setSegmented("data-circ-tab", state.circTab);
+  syncControlStates();
   clearParseError();
   setMode("studio");
   renderActiveTopologyGraph();
@@ -1342,6 +1589,8 @@ async function loadSharedLink(token) {
 
 function applyTheme(theme, { remember = true } = {}) {
   document.documentElement.setAttribute("data-theme", theme);
+  const metaTheme = $("meta-theme-color");
+  if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#090b0f" : "#f5f6f8");
   if (remember) {
     try {
       localStorage.setItem(THEME_KEY, theme);
@@ -1467,9 +1716,13 @@ async function init() {
       });
       const isHist = state.docTab === "history";
       $("docs-nav-list").classList.toggle("is-hidden", isHist);
+      $("docs-search-wrap")?.classList.toggle("is-hidden", isHist);
       $("btn-clear-local-history").classList.toggle("is-hidden", !isHist);
       if (isHist) {
-        renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
+        renderHistoryView($("docs-reader-title"), $("docs-reader-body"), {
+          isStillWanted: historyTabIsOpen,
+          onLoadLocal: loadHistoryEntry,
+        });
       } else if (state.activeDocSlug) {
         openDoc(state.activeDocSlug);
       } else if (state.docs.length) {
@@ -1478,9 +1731,46 @@ async function init() {
     });
   });
 
+  $("docs-filter")?.addEventListener("input", () => {
+    const q = $("docs-filter").value.trim().toLowerCase();
+    document.querySelectorAll("#docs-nav-list .doc-nav-group").forEach((group) => {
+      let anyVisible = false;
+      group.querySelectorAll("li").forEach((li) => {
+        const match = !q || li.textContent.toLowerCase().includes(q);
+        li.classList.toggle("is-hidden", !match);
+        if (match) anyVisible = true;
+      });
+      group.classList.toggle("is-hidden", !anyVisible);
+    });
+  });
+
+  let clearConfirmTimer = null;
   $("btn-clear-local-history").addEventListener("click", () => {
+    const btn = $("btn-clear-local-history");
+    if (btn.dataset.armed !== "true") {
+      btn.dataset.armed = "true";
+      btn.textContent = "Confirm clear?";
+      btn.classList.add("btn-primary");
+      btn.classList.remove("btn-secondary");
+      window.clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = window.setTimeout(() => {
+        btn.dataset.armed = "";
+        btn.textContent = "Clear Local Logs";
+        btn.classList.remove("btn-primary");
+        btn.classList.add("btn-secondary");
+      }, 3000);
+      return;
+    }
+    window.clearTimeout(clearConfirmTimer);
+    btn.dataset.armed = "";
+    btn.textContent = "Clear Local Logs";
+    btn.classList.remove("btn-primary");
+    btn.classList.add("btn-secondary");
     clearLocalHistory();
-    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), { isStillWanted: historyTabIsOpen });
+    renderHistoryView($("docs-reader-title"), $("docs-reader-body"), {
+      isStillWanted: historyTabIsOpen,
+      onLoadLocal: loadHistoryEntry,
+    });
     addLog("Cleared local browser run history.", "info");
   });
 
@@ -1493,24 +1783,27 @@ async function init() {
   // Editor listeners
   $("circuit-editor").addEventListener("input", () => {
     clearParseError();
+    $("preset-select").value = "";
+    markPreflightDirty(true);
+    markStudioDirty(true);
     if (state.inspector) closeInspector({ reason: "Step-through closed because the circuit changed. Press Step through again to inspect the new one." });
   });
   $("btn-step-through").addEventListener("click", () => openInspector());
   $("circuit-editor").addEventListener("scroll", () => {
     $("editor-gutter").scrollTop = $("circuit-editor").scrollTop;
   });
-  $("circuit-editor").addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("export-dialog")?.open) {
       e.preventDefault();
-      handleRun();
+      if (state.mode === "preflight") handlePreflight();
+      else if (state.mode === "studio") handleRun();
     }
   });
 
   // Presets & File import
   sel.addEventListener("change", () => {
     if (sel.value) {
-      applyPreset(sel.value);
-      sel.value = "";
+      applyPreset(sel.value, { autoRun: true });
     }
   });
 
@@ -1529,33 +1822,64 @@ async function init() {
   });
 
   // Sliders & controls
-  const syncAdvSummary = () => {
-    const k = Number($("cfg-kappa").value).toFixed(1);
-    const dt = Number($("cfg-staleness").value).toFixed(1);
-    $("val-kappa").textContent = k;
-    $("val-staleness").textContent = dt;
-    $("adv-summary-tag").textContent = `κ=${k} · Δt=${dt}h`;
-    // The coupling map's drift scrubber is the same setting as Studio's Calibration Age.
-    $("topo-staleness").value = $("cfg-staleness").value;
-    $("topo-staleness-out").textContent = `${dt} h`;
-    $("topo-staleness").setAttribute("aria-valuetext", `${dt} hours since calibration`);
-    $("topo-kappa-tag").textContent = `κ = ${k}`;
+  const syncCompareGuard = () => {
+    const btn = $("btn-ab-run");
+    if (!btn) return;
+    const same = $("ab-router-a").value === $("ab-router-b").value;
+    btn.disabled = same;
+    btn.title = same ? "Pick two different routers to compare" : "";
   };
+  $("ab-router-a")?.addEventListener("change", syncCompareGuard);
+  $("ab-router-b")?.addEventListener("change", syncCompareGuard);
+  syncCompareGuard();
   $("cfg-kappa").addEventListener("input", () => {
     syncAdvSummary();
     renderActiveTopologyGraph();
+    markPreflightDirty(true);
   });
   $("cfg-staleness").addEventListener("input", () => {
     syncAdvSummary();
     renderActiveTopologyGraph();
+    markPreflightDirty(true);
   });
   $("topo-staleness").addEventListener("input", () => {
     $("cfg-staleness").value = $("topo-staleness").value;
     $("cfg-staleness").dispatchEvent(new Event("input", { bubbles: true }));
   });
-  $("cfg-device").addEventListener("change", renderActiveTopologyGraph);
-  $("cfg-degraded-edge").addEventListener("input", renderActiveTopologyGraph);
-  $("cfg-degraded-err").addEventListener("input", renderActiveTopologyGraph);
+  $("cfg-device").addEventListener("change", () => {
+    syncControlStates();
+    renderActiveTopologyGraph();
+    markStudioDirty(true);
+  });
+  $("cfg-transpile").addEventListener("change", () => {
+    syncControlStates();
+    markStudioDirty(true);
+  });
+  $("cfg-degraded-edge").addEventListener("input", () => {
+    syncAdvSummary();
+    renderActiveTopologyGraph();
+    markPreflightDirty(true);
+  });
+  $("cfg-degraded-err").addEventListener("input", () => {
+    renderActiveTopologyGraph();
+    markPreflightDirty(true);
+  });
+  $("cfg-zne").addEventListener("change", () => {
+    syncAdvSummary();
+    markStudioDirty(true);
+  });
+  ["cfg-shots", "cfg-pauli", "cfg-deep-drift"].forEach((id) => {
+    $(id)?.addEventListener("input", () => {
+      markPreflightDirty(true);
+      markStudioDirty(true);
+    });
+    $(id)?.addEventListener("change", () => {
+      markPreflightDirty(true);
+      markStudioDirty(true);
+    });
+  });
+  syncAdvSummary();
+  syncControlStates();
   $("cfg-provider").addEventListener("change", () => {
     if (state.lastRun) renderStudioResults();
     if (state.lastPreflight) renderPreflightResults();
@@ -1627,10 +1951,17 @@ async function init() {
     $("export-dialog").showModal();
   });
   $("btn-export-close").addEventListener("click", () => $("export-dialog").close());
+  $("export-dialog").addEventListener("click", (e) => {
+    if (e.target === $("export-dialog")) $("export-dialog").close();
+  });
   document.querySelectorAll("[data-export-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.exportTab = btn.dataset.exportTab;
-      document.querySelectorAll("[data-export-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.exportTab === state.exportTab));
+      document.querySelectorAll("[data-export-tab]").forEach((b) => {
+        const active = b.dataset.exportTab === state.exportTab;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
       $("export-copy-status").textContent = "";
       renderExportContent();
     });
@@ -1688,7 +2019,7 @@ async function init() {
 
     try {
       const h = await api.health();
-      markBackendOnline(h.version || "0.5.1");
+      markBackendOnline(h.version || "");
       return true;
     } catch (err) {
       // Fallback probe avoids false API Offline when /health is cached without CORS or blocked client-side

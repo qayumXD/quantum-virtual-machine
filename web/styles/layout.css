@@ -140,6 +140,23 @@ body {
   align-items: start;
 }
 
+@media (min-width: 921px) {
+  .pane-left,
+  .docs-sidebar {
+    position: sticky;
+    top: 70px;
+    max-height: calc(100dvh - 112px);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 1120px) {
+  #app-version-pill {
+    display: none;
+  }
+}
+
 /* Collapsible Console Drawer */
 .console-drawer {
   background: var(--bg-surface);

@@ -55,7 +55,9 @@ async function requestJson(path, options = {}) {
       abortErr.aborted = true;
       throw abortErr;
     }
-    throw netErr;
+    const offlineErr = new Error(`Cannot reach QVM API (${API_BASE}). Verify the server is running.`);
+    offlineErr.isNetwork = true;
+    throw offlineErr;
   }
   let data = null;
   try {
@@ -64,11 +66,15 @@ async function requestJson(path, options = {}) {
     data = { detail: `HTTP ${res.status} ${res.statusText}` };
   }
   if (!res.ok) {
-    const err = new Error(
+    const detailText =
       typeof data?.detail === "string"
         ? data.detail
-        : JSON.stringify(data?.detail || `Request failed (${res.status})`)
-    );
+        : Array.isArray(data?.detail)
+          ? data.detail
+              .map((d) => `${(d.loc || []).filter((x) => x !== "body").join(".") || "input"}: ${d.msg}`)
+              .join("; ")
+          : JSON.stringify(data?.detail || `Request failed (${res.status})`);
+    const err = new Error(detailText);
     err.status = res.status;
     const hdrLine = res.headers.get("X-QVM-Error-Line");
     const hdrCol = res.headers.get("X-QVM-Error-Col");

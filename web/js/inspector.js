@@ -83,6 +83,7 @@ export function amplitudeHtml(snap, numQubits, width = 560) {
     }
   });
   svg += `</svg>`;
+  const basisNote = dim > 16 ? `<p class="dist-tail-note">${dim} basis states |${"0".repeat(numQubits)}⟩ → |${"1".repeat(numQubits)}⟩</p>` : "";
 
   const nonzero = mags
     .map((m, i) => ({ i, p: m * m, m, ph: snap.phases[i] }))
@@ -93,35 +94,35 @@ export function amplitudeHtml(snap, numQubits, width = 560) {
     .map((a) => `<li><span class="mono">|${basisLabel(a.i, numQubits)}⟩</span> amplitude ${a.m.toFixed(3)} at phase ${Math.round(phaseDeg(a.ph))}° (probability ${a.p.toFixed(3)})</li>`)
     .join("");
   const more = nonzero.length > shown.length ? `<li>…and ${nonzero.length - shown.length} smaller ones</li>` : "";
-  return `${svg}<ul class="inspector-amps">${list}${more}</ul>`;
+  return `${svg}${basisNote}<ul class="inspector-amps">${list}${more}</ul>`;
 }
 
 /** One Bloch sphere: x toward the viewer (drawn down-left), y to the right, z up. */
 export function blochSvg(vec, q) {
   const [x, y, z] = vec.map(Number);
   const len = Math.sqrt(x * x + y * y + z * z);
-  const R = 34;
-  const cx = 48;
-  const cy = 46;
+  const R = 38;
+  const cx = 56;
+  const cy = 52;
   const px = (vx, vy, vz) => [cx + R * (vy - 0.45 * vx), cy + R * (-vz + 0.35 * vx)];
   const [ex, ey] = px(x, y, z);
   const pure = len > 0.995;
   const state = pure ? "pure" : len < 0.005 ? "maximally mixed (entangled with other qubits)" : "mixed (partly entangled)";
-  let s = `<svg viewBox="0 0 96 112" width="96" height="112" role="img" aria-label="q[${q}] Bloch vector x ${x.toFixed(2)}, y ${y.toFixed(2)}, z ${z.toFixed(2)}, length ${len.toFixed(2)}, ${state}">`;
+  let s = `<svg viewBox="0 0 112 126" width="112" height="126" role="img" aria-label="q[${q}] Bloch vector x ${x.toFixed(2)}, y ${y.toFixed(2)}, z ${z.toFixed(2)}, length ${len.toFixed(2)}, ${state}">`;
   s += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--border-control)" />`;
   s += `<ellipse cx="${cx}" cy="${cy}" rx="${R}" ry="${R * 0.3}" fill="none" stroke="var(--border-subtle)" stroke-dasharray="3 3" />`;
   const axis = (vx, vy, vz, lbl, dx, dy) => {
     const [ax, ay] = px(vx, vy, vz);
-    return `<line x1="${cx}" y1="${cy}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--border-subtle)" /><text x="${(ax + dx).toFixed(1)}" y="${(ay + dy).toFixed(1)}" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="8.5">${lbl}</text>`;
+    return `<line x1="${cx}" y1="${cy}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--border-subtle)" /><text x="${(ax + dx).toFixed(1)}" y="${(ay + dy).toFixed(1)}" text-anchor="middle" fill="var(--text-muted)" font-family="var(--font-mono)" font-size="10.5">${lbl}</text>`;
   };
-  s += axis(1, 0, 0, "x", -4, 8) + axis(0, 1, 0, "y", 6, 3) + axis(0, 0, 1, "|0⟩", 0, -3) + axis(0, 0, -1, "|1⟩", 0, 10);
+  s += axis(1, 0, 0, "x", -6, 9) + axis(0, 1, 0, "y", 8, 4) + axis(0, 0, 1, "|0⟩", 0, -4) + axis(0, 0, -1, "|1⟩", 0, 12);
   if (len > 0.005) {
     s += `<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="var(--accent-text)" stroke-width="2.5" stroke-linecap="round" />`;
     s += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.5" fill="var(--accent-text)" />`;
   } else {
     s += `<circle cx="${cx}" cy="${cy}" r="3" fill="var(--warn)" />`;
   }
-  s += `<text x="${cx}" y="106" text-anchor="middle" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="10" font-weight="700">q[${q}]</text>`;
+  s += `<text x="${cx}" y="120" text-anchor="middle" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">q[${q}]</text>`;
   s += `</svg>`;
   const note = pure ? "pure" : len < 0.005 ? "entangled" : "mixed";
   return `<figure class="bloch-card">${s}<figcaption class="mono">x${fmtNum(x)} y${fmtNum(y)} z${fmtNum(z)}<br>|r| ${len.toFixed(2)} · ${note}</figcaption></figure>`;
@@ -192,5 +193,17 @@ export function mountInspector(container, data, { onPosition, onClose } = {}) {
   prev.addEventListener("click", () => onPosition?.(current - 1));
   next.addEventListener("click", () => onPosition?.(current + 1));
   container.querySelector('[data-insp="close"]').addEventListener("click", () => onClose?.());
+  container.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose?.();
+    } else if (e.key === "ArrowLeft" && e.target !== slider) {
+      e.preventDefault();
+      onPosition?.(current - 1);
+    } else if (e.key === "ArrowRight" && e.target !== slider) {
+      e.preventDefault();
+      onPosition?.(current + 1);
+    }
+  };
   return { update };
 }

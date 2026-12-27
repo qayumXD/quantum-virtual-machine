@@ -2,6 +2,8 @@
 
 import { escapeHtml } from "./api.js";
 
+const safeNum = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : "—");
+
 export function formatUsd(val) {
   const n = Number(val ?? 0);
   if (!Number.isFinite(n) || n === 0) return "$0.00";
@@ -64,12 +66,14 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
     Array.isArray(nRange) && nRange.length === 2 && nRange[0] != null
       ? ` (${Number(nRange[0]).toLocaleString()}–${nRange[1] == null ? "no limit" : Number(nRange[1]).toLocaleString()})`
       : "";
-  const neymanPct = hvh.neyman_shot_savings_pct != null ? `${Number(hvh.neyman_shot_savings_pct).toFixed(1)}%` : "—";
+  const neymanVal = hvh.neyman_shot_savings_pct != null ? Number(hvh.neyman_shot_savings_pct) : null;
+  const neymanPct = neymanVal != null && Number.isFinite(neymanVal) ? `${neymanVal.toFixed(1)}%` : "—";
+  const neymanDelta = neymanVal == null || !Number.isFinite(neymanVal) ? "—" : neymanVal > 0 ? `−${neymanVal.toFixed(1)}%` : "0.0%";
   const neymanAlloc = Array.isArray(hvh.neyman_shots) ? hvh.neyman_shots : [];
   const scales = Array.isArray(hvh.scales) ? hvh.scales : [];
 
   const chips = neymanAlloc
-    .map((shots, idx) => `<span class="badge badge-info">λ=${scales[idx] ?? idx + 1}: ${Number(shots).toLocaleString()} shots</span>`)
+    .map((shots, idx) => `<span class="badge badge-info">λ=${safeNum(scales[idx] ?? idx + 1)}: ${Number(shots).toLocaleString()} shots</span>`)
     .join("");
 
   const guidance = helps
@@ -90,11 +94,11 @@ export function renderHelpVsHarmPanel(bodyEl, badgeEl, hvh) {
       </div>
       <div class="hvh-metric">
         <div class="hvh-metric-label">Shots where ZNE starts to pay off (even / Neyman split)</div>
-        <div class="hvh-metric-val">${minU} / ${minN}<span class="mono-muted" style="font-size:11px;font-weight:400;">${minNRange}</span></div>
+        <div class="hvh-metric-val">${minU} / ${minN}<span class="mono-muted" style="font-size:12px;font-weight:400;">${minNRange}</span></div>
       </div>
       <div class="hvh-metric">
         <div class="hvh-metric-label">Noise amplification Γ · shots saved by Neyman</div>
-        <div class="hvh-metric-val">${Number(hvh.variance_amplification).toFixed(2)}× · -${neymanPct}</div>
+        <div class="hvh-metric-val">${Number(hvh.variance_amplification).toFixed(2)}× · ${neymanDelta}</div>
       </div>
     </div>
     <p class="helper-hint" style="margin-bottom:6px;">${guidance}</p>
@@ -144,13 +148,13 @@ export function renderTopologyTable(tbodyEl, report) {
         : "";
 
       return `
-        <tr class="${isRec ? "is-recommended" : ""}">
-          <td class="mono"><strong>${escapeHtml(row.topology)}</strong>${faultBadge}</td>
-          <td class="mono">${row.cx_hop_sabre} → ${row.cx_risk_fsabre}</td>
-          <td class="mono">${(row.drift_hop_p5 * 100).toFixed(1)}%</td>
-          <td class="mono"><strong>${(row.drift_risk_p5 * 100).toFixed(1)}%</strong> <span class="mono-muted">(${deltaStr})</span>${ci}</td>
+        <tr class="${isRec ? "is-recommended" : ""} is-clickable-row" data-topo="${escapeHtml(row.topology)}" tabindex="0">
+          <td class="mono"><div class="badge-cluster"><strong>${escapeHtml(row.topology)}</strong>${faultBadge}</div></td>
+          <td class="mono">${safeNum(row.cx_hop_sabre)} → ${safeNum(row.cx_risk_fsabre)}</td>
+          <td class="mono">${(Number(row.drift_hop_p5) * 100).toFixed(1)}%</td>
+          <td class="mono"><strong>${(Number(row.drift_risk_p5) * 100).toFixed(1)}%</strong> <span class="mono-muted">(${deltaStr})</span>${ci}</td>
           <td>${verifyBadge}</td>
-          <td><span class="badge ${verdictClass}">${cls.word}</span>${marker}</td>
+          <td><div class="badge-cluster"><span class="badge ${verdictClass}">${cls.word}</span>${marker}</div></td>
         </tr>
       `;
     })
@@ -181,7 +185,7 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
         : `<span class="badge badge-warn" title="${escapeHtml(v.formula_summary)}">Est. Runtime</span>`;
 
       const singleCost = v.is_deterministic
-        ? `<strong>${formatUsd(v.cost_usd)}</strong>${v.native_units?.hqc != null ? ` <span class="mono-muted">(${v.native_units.hqc} HQC)</span>` : ""}`
+        ? `<strong>${formatUsd(v.cost_usd)}</strong>${v.native_units?.hqc != null ? ` <span class="mono-muted">(${safeNum(v.native_units.hqc)} HQC)</span>` : ""}`
         : `<strong>${formatUsd(v.cost_usd_low)}–${formatUsd(v.cost_usd_high)}</strong> <span class="mono-muted">(est.)</span>`;
 
       const zneSaved =
@@ -200,7 +204,7 @@ export function renderCostTable(tbodyEl, dateBadgeEl, costAnalysis, selectedProv
           : `<span class="mono-muted">$0.00</span><div class="mono-muted">1 run (set Evals &gt; 1 for loop)</div>`;
 
       return `
-        <tr class="${isSelected ? "is-recommended" : ""}">
+        <tr class="${isSelected ? "is-recommended" : ""} is-clickable-row" data-provider-id="${escapeHtml(v.provider_id)}" tabindex="0">
           <td>
             <strong>${escapeHtml(v.provider)}</strong> · <span class="mono-muted">${escapeHtml(v.device)}</span>
             <div style="margin-top:4px;">${topoBadge}</div>

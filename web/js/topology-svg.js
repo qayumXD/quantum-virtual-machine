@@ -8,8 +8,8 @@ const PRESET_COORDS = {
   fake_5q_bowtie: [[85, 45], [85, 145], [220, 95], [355, 45], [355, 145]],
   fake_5q_drifting: [[85, 45], [85, 145], [220, 95], [355, 45], [355, 145]],
   fake_4q_ring: [[125, 45], [315, 45], [315, 145], [125, 145]],
-  fake_7q: [[40, 95], [100, 95], [160, 95], [220, 95], [280, 95], [340, 95], [400, 95]],
-  fake_7q_hetero: [[90, 50], [220, 50], [350, 50], [220, 120], [115, 165], [220, 165], [325, 165]],
+  fake_7q: [[60, 48], [166, 48], [274, 48], [380, 48], [166, 148], [274, 148], [380, 148]],
+  fake_7q_hetero: [[60, 48], [166, 48], [274, 48], [380, 48], [166, 148], [274, 148], [380, 148]],
   heavy_hex_7q_drift: [[90, 45], [220, 45], [350, 45], [220, 105], [90, 160], [220, 160], [350, 160]],
 };
 
@@ -117,7 +117,7 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${isDeg ? 4.5 : 3}" stroke-dasharray="${isTls ? "6 3" : ""}" />`;
     // Wide invisible hit target for easy clicking
     svg += `<line class="topo-edge" data-edge="${u},${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16" />`;
-    svg += `<rect x="${mx - 22}" y="${my - 10}" width="44" height="19" rx="4" fill="var(--bg-surface)" stroke="${color}" stroke-width="1" pointer-events="none" />`;
+    svg += `<rect x="${mx - 25}" y="${my - 10}" width="50" height="20" rx="4" fill="var(--bg-surface)" stroke="${color}" stroke-width="1" pointer-events="none" />`;
     svg += `<text x="${mx}" y="${my + 3}" text-anchor="middle" fill="${color}" font-family="var(--font-mono)" font-size="9.5" font-weight="700" pointer-events="none">${pctText(shownErr)}</text>`;
     if (spike != null) {
       svg += `<text x="${mx}" y="${my + 20}" text-anchor="middle" fill="var(--bad)" font-family="var(--font-mono)" font-size="8.5" font-weight="700" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3" pointer-events="none">spike ${Math.round(spike * 100)}%</text>`;
@@ -134,10 +134,10 @@ export function renderTopologySvg(container, deviceSpec, options = {}) {
     const stroke = active ? "var(--border-focus)" : "var(--border-control)";
     const textFill = active ? "#ffffff" : "var(--text-primary)";
 
-    svg += `<circle cx="${x}" cy="${y}" r="18" fill="${fill}" stroke="${stroke}" stroke-width="2" />`;
-    svg += `<text x="${x}" y="${y + (active ? -1 : 4)}" text-anchor="middle" fill="${textFill}" font-family="var(--font-mono)" font-size="11" font-weight="700">P${q}</text>`;
+    svg += `<circle cx="${x}" cy="${y}" r="19" fill="${fill}" stroke="${stroke}" stroke-width="2" />`;
+    svg += `<text x="${x}" y="${y + (active ? -1 : 4)}" text-anchor="middle" fill="${textFill}" font-family="var(--font-mono)" font-size="11.5" font-weight="700">P${q}</text>`;
     if (active) {
-      svg += `<text x="${x}" y="${y + 11}" text-anchor="middle" fill="#e2e8f0" font-family="var(--font-mono)" font-size="9">q[${mappedLog}]</text>`;
+      svg += `<text x="${x}" y="${y + 11.5}" text-anchor="middle" fill="#ffffff" font-family="var(--font-mono)" font-size="10.5">q[${mappedLog}]</text>`;
     }
   }
 

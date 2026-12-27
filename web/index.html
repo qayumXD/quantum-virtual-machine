@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" id="meta-theme-color" content="#090b0f" />
   <title>QVM · Quantum Pre-Flight Workbench &amp; QPU Cost Gatekeeper</title>
   <meta name="description" content="Quantum Virtual Machine: local pre-flight simulator, drift-aware Risk-FSABRE routing, ZNE Help-vs-Harm advisor, and cloud QPU cost gatekeeper." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -26,7 +27,7 @@
       </div>
       <div class="brand-text">
         <span class="brand-title">QVM</span>
-        <span id="app-version-pill" class="badge badge-neutral">v0.5.1</span>
+        <span id="app-version-pill" class="badge badge-neutral">v0.5.2</span>
       </div>
 
       <nav class="mode-nav" aria-label="Workspace modes">
@@ -54,7 +55,7 @@
 
       <div id="health-pill" class="health-pill" title="FastAPI Backend Health">
         <span class="status-dot is-pending" id="health-dot" aria-hidden="true"></span>
-        <span id="health-text">Connecting...</span>
+        <span id="health-text">Connecting…</span>
       </div>
     </div>
   </header>
@@ -87,7 +88,7 @@
             <div class="panel-bar-right">
               <label for="preset-select" class="sr-only">Load example circuit preset</label>
               <select id="preset-select" class="input-select input-compact" title="Load an example circuit">
-                <option value="">Presets...</option>
+                <option value="">Presets…</option>
               </select>
               <input type="file" id="file-upload" class="sr-only" accept=".qasm,.json,.txt" tabindex="-1" aria-hidden="true" />
               <button type="button" id="btn-import" class="btn btn-secondary btn-sm">Import</button>
@@ -107,8 +108,8 @@
           </div>
 
           <div class="editor-statusbar">
-            <span id="editor-stats" class="mono-muted">2 qubits · 2 gates</span>
-            <span class="mono-muted">Ctrl+Enter to Run</span>
+            <span id="editor-stats" class="mono-muted">2 qubits · 4 statements</span>
+            <span class="mono-muted" id="shortcut-run-hint">Ctrl+Enter / ⌘+Enter to Run</span>
           </div>
         </div>
 
@@ -155,6 +156,7 @@
                   <option value="fake_5q">fake_5q (5Q Linear)</option>
                   <option value="fake_4q_ring">fake_4q_ring (4Q Ring)</option>
                   <option value="fake_7q_hetero">fake_7q_hetero (7Q T-Junction)</option>
+                  <option value="fake_7q">fake_7q (7Q T-Junction Clean)</option>
                   <option value="qiskit_generic_5q_v2">qiskit_generic_5q_v2 (Qiskit Snapshot)</option>
                   <option value="heavy_hex_7q_drift">heavy_hex_7q_drift (7Q Drift Profile)</option>
                 </select>
@@ -169,6 +171,18 @@
                   <option value="greedy">Greedy (BFS)</option>
                 </select>
               </div>
+            </div>
+
+            <div class="field">
+              <label for="cfg-provider">Target Cloud QPU Vendor</label>
+              <select id="cfg-provider" class="input-select">
+                <option value="braket_iqm_garnet" selected>AWS Braket · IQM Garnet</option>
+                <option value="braket_rigetti">AWS Braket · Rigetti Ankaa</option>
+                <option value="braket_ionq_forte">AWS Braket · IonQ Forte</option>
+                <option value="azure_quantinuum_h">Azure · Quantinuum H-Series</option>
+                <option value="azure_ionq_aria">Azure · IonQ Aria PAYG</option>
+                <option value="ibm_quantum_payg">IBM Quantum PAYG (Est.)</option>
+              </select>
             </div>
 
             <div class="checkbox-row">
@@ -239,26 +253,13 @@
                   </label>
                 </div>
 
-                <div class="control-grid">
-                  <div class="field">
-                    <label for="cfg-zne-extrap">ZNE Extrapolation</label>
-                    <select id="cfg-zne-extrap" class="input-select">
-                      <option value="linear">Linear (OLS)</option>
-                      <option value="exponential" selected>Exponential Decay</option>
-                      <option value="richardson">Richardson Polynomial</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="cfg-provider">Target Cloud QPU Vendor</label>
-                    <select id="cfg-provider" class="input-select">
-                      <option value="braket_iqm_garnet" selected>AWS Braket · IQM Garnet</option>
-                      <option value="braket_rigetti">AWS Braket · Rigetti Ankaa</option>
-                      <option value="braket_ionq_forte">AWS Braket · IonQ Forte</option>
-                      <option value="azure_quantinuum_h">Azure · Quantinuum H-Series</option>
-                      <option value="azure_ionq_aria">Azure · IonQ Aria PAYG</option>
-                      <option value="ibm_quantum_payg">IBM Quantum PAYG (Est.)</option>
-                    </select>
-                  </div>
+                <div class="field">
+                  <label for="cfg-zne-extrap">ZNE Extrapolation</label>
+                  <select id="cfg-zne-extrap" class="input-select">
+                    <option value="linear">Linear (OLS)</option>
+                    <option value="exponential" selected>Exponential Decay</option>
+                    <option value="richardson">Richardson Polynomial</option>
+                  </select>
                 </div>
 
                 <details class="sub-accordion">
@@ -582,6 +583,10 @@
             <button type="button" class="seg-btn" data-doc-tab="history" aria-pressed="false">History</button>
           </div>
         </div>
+        <div id="docs-search-wrap" class="docs-search-wrap">
+          <label for="docs-filter" class="sr-only">Filter documentation guides</label>
+          <input id="docs-filter" type="search" class="input-field" placeholder="Filter guides…" autocomplete="off" />
+        </div>
         <div id="docs-nav-list" class="docs-nav-list"></div>
       </aside>
 
@@ -615,14 +620,14 @@
       <h2 id="export-dialog-title" class="panel-heading">Export Circuit &amp; API Payload</h2>
       <button type="button" id="btn-export-close" class="btn btn-ghost btn-sm" aria-label="Close export modal">✕</button>
     </div>
-    <div class="modal-tabs" role="tablist">
-      <button type="button" class="seg-btn is-active" data-export-tab="qasm2">OpenQASM 2.0 (Routed)</button>
-      <button type="button" class="seg-btn" data-export-tab="curl">cURL /run</button>
-      <button type="button" class="seg-btn" data-export-tab="json">JSON Request</button>
-      <button type="button" class="seg-btn" data-export-tab="link">Share link</button>
-      <button type="button" class="seg-btn" data-export-tab="report">Pre-Flight report</button>
+    <div class="modal-tabs" role="tablist" aria-label="Export format">
+      <button type="button" role="tab" aria-selected="true" aria-controls="export-code-box" class="seg-btn is-active" data-export-tab="qasm2">OpenQASM 2.0 (Routed)</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="export-code-box" class="seg-btn" data-export-tab="curl">cURL /run</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="export-code-box" class="seg-btn" data-export-tab="json">JSON Request</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="export-code-box" class="seg-btn" data-export-tab="link">Share link</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="export-code-box" class="seg-btn" data-export-tab="report">Pre-Flight report</button>
     </div>
-    <pre id="export-code-box" class="export-code"></pre>
+    <pre id="export-code-box" class="export-code" role="tabpanel" tabindex="0"></pre>
     <p id="export-note" class="helper-hint export-note"></p>
     <div class="modal-footer">
       <button type="button" id="btn-export-copy" class="btn btn-primary btn-sm">Copy to Clipboard</button>

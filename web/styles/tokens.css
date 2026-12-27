@@ -56,10 +56,10 @@ html[data-theme="light"] {
   --accent-text: #1d4ed8;
   --accent-soft: rgba(29, 78, 216, 0.1);
 
-  --good: #047857;
-  --good-bg: rgba(4, 120, 87, 0.1);
-  --warn: #b45309;
-  --warn-bg: rgba(180, 83, 9, 0.1);
+  --good: #065f46;
+  --good-bg: rgba(6, 95, 70, 0.1);
+  --warn: #92400e;
+  --warn-bg: rgba(146, 64, 14, 0.1);
   --bad: #b91c1c;
   --bad-bg: rgba(185, 28, 28, 0.1);
   --cyan: #0369a1;
@@ -135,6 +135,8 @@ select {
 :focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 196px;
 }
 
 .sr-only {

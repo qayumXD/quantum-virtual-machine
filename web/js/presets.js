@@ -201,16 +201,22 @@ export function estimateQubitAndGateCounts(text) {
       return { qubits: "?", gates: "?", format: "JSON (invalid)" };
     }
   }
-  const qMatch = [...trimmed.matchAll(/(?:qubit|qreg)\s*(?:\[(\d+)\]|[^\[]+\[(\d+)\])/gi)];
-  const qubits = qMatch.reduce((acc, m) => acc + Number(m[1] || m[2] || 0), 0);
-  const lines = trimmed
+  const arrayMatches = [...trimmed.matchAll(/\b(?:qubit|qreg)\s*(?:\[(\d+)\]\s*[A-Za-z_]\w*|[A-Za-z_]\w*\s*\[(\d+)\])/gi)];
+  const scalarMatches = [...trimmed.matchAll(/\bqubit\s+[A-Za-z_]\w*\s*;/gi)];
+  const qubits =
+    arrayMatches.reduce((acc, m) => acc + Number(m[1] || m[2] || 0), 0) + scalarMatches.length;
+  const bodyNoComments = trimmed
     .split("\n")
-    .map((l) => l.split("//")[0].trim())
-    .filter((l) => l && !/^(OPENQASM|include|qubit|bit|qreg|creg|\/\/)/i.test(l));
+    .map((l) => l.split("//")[0])
+    .join(" ");
+  const stmts = bodyNoComments
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s && !/^(OPENQASM|include|qubit|bit|qreg|creg)\b/i.test(s));
   const isQasm3 = /OPENQASM\s+3/i.test(trimmed);
   return {
     qubits: qubits || "?",
-    gates: lines.length,
+    gates: stmts.length,
     format: isQasm3 ? "OpenQASM 3" : "OpenQASM 2",
   };
 }

@@ -140,7 +140,7 @@ function renderInlineMarkdown(raw) {
 
 const RUN_ENGINES = new Set(["statevector", "density_matrix", "mps"]);
 const RUN_ROUTERS = new Set(["risk_fsabre", "fsabre", "zne_aware", "sabre", "greedy"]);
-const DIAGRAM_BASE = "docs-content/diagrams/";
+const DIAGRAM_BASE = new URL("../docs-content/diagrams/", import.meta.url).href;
 const diagramCache = new Map();
 
 /**
@@ -250,9 +250,17 @@ export function renderSafeMarkdown(mdText) {
   let inMath = false;
   let mathBuf = [];
   let listTag = null;
+  let inSubList = false;
   let inQuote = false;
 
+  const flushSubList = () => {
+    if (inSubList) {
+      out.push("</ul>");
+      inSubList = false;
+    }
+  };
   const flushList = () => {
+    flushSubList();
     if (listTag) {
       out.push(`</${listTag}>`);
       listTag = null;
@@ -405,11 +413,19 @@ export function renderSafeMarkdown(mdText) {
     } else if (trimmed.startsWith("# ")) {
       flushList();
       out.push(`<h1>${renderInlineMarkdown(trimmed.slice(2))}</h1>`);
+    } else if (/^\s{2,}[-*]\s+/.test(line) && listTag) {
+      if (!inSubList) {
+        out.push('<ul class="md-sublist">');
+        inSubList = true;
+      }
+      out.push(`<li>${renderInlineMarkdown(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
     } else if (/^[-*]\s+/.test(trimmed)) {
       if (listTag !== "ul") {
         flushList();
         out.push("<ul>");
         listTag = "ul";
+      } else {
+        flushSubList();
       }
       out.push(`<li>${renderInlineMarkdown(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
     } else if (/^\d+\.\s+/.test(trimmed)) {
@@ -417,6 +433,8 @@ export function renderSafeMarkdown(mdText) {
         flushList();
         out.push("<ol>");
         listTag = "ol";
+      } else {
+        flushSubList();
       }
       out.push(`<li>${renderInlineMarkdown(trimmed.replace(/^\d+\.\s+/, ""))}</li>`);
     } else if (/^---+$/.test(trimmed)) {
@@ -439,7 +457,7 @@ let historyRenderToken = 0;
  * `/history` response cannot overwrite a docs page the user opened meanwhile (audit M10);
  * a newer call also supersedes an older one still waiting.
  */
-export async function renderHistoryView(readerTitleEl, readerBodyEl, { isStillWanted = () => true } = {}) {
+export async function renderHistoryView(readerTitleEl, readerBodyEl, { isStillWanted = () => true, onLoadLocal = null } = {}) {
   const token = ++historyRenderToken;
   readerTitleEl.textContent = "Run History (Local Browser Storage)";
   const localRuns = loadLocalHistory();
@@ -471,20 +489,27 @@ export async function renderHistoryView(readerTitleEl, readerBodyEl, { isStillWa
     return;
   }
 
+  const safeCount = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : "—");
   const rows = combined
-    .map(
-      (r) => `
+    .map((r) => {
+      const canLoad = r.source === "local" && r.code && onLoadLocal;
+      const devStr = r.device ? `${r.device}${r.routing && r.routing !== "none" ? ` · ${r.routing}` : ""}` : "ideal";
+      const loadBtn = canLoad
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-load-history="${escapeHtml(r.id)}">Load</button>`
+        : `<span class="mono-muted">—</span>`;
+      return `
       <tr>
         <td class="mono">${escapeHtml(new Date(r.created_at).toLocaleString())}</td>
         <td><span class="badge badge-info">${escapeHtml(r.engine || "statevector")}</span></td>
-        <td class="mono">${r.num_qubits ?? "—"}Q · ${r.num_gates ?? "—"} ops</td>
+        <td class="mono">${safeCount(r.num_qubits)}Q · ${safeCount(r.num_gates)} ops</td>
+        <td class="mono">${escapeHtml(devStr)}</td>
         <td class="mono">${Number(r.shots || 0).toLocaleString()}</td>
         <td class="mono">${Number(r.execution_time_ms || 0).toFixed(1)} ms</td>
         <td class="mono" style="color:var(--good);">${r.saved_usd != null ? `+${formatUsd(r.saved_usd)}` : "—"}</td>
-        <td><span class="badge badge-neutral">${escapeHtml(r.source || "local")}</span></td>
+        <td>${loadBtn}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 
   readerBodyEl.innerHTML = `
@@ -496,14 +521,24 @@ export async function renderHistoryView(readerTitleEl, readerBodyEl, { isStillWa
             <th>Timestamp</th>
             <th>Engine</th>
             <th>Circuit</th>
+            <th>Device / Routing</th>
             <th>Shots</th>
             <th>Runtime</th>
             <th>Est. QPU Equiv.</th>
-            <th>Store</th>
+            <th>Action</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
   `;
+
+  if (onLoadLocal) {
+    readerBodyEl.querySelectorAll("[data-load-history]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const entry = localRuns.find((x) => String(x.id) === btn.dataset.loadHistory);
+        if (entry) onLoadLocal(entry);
+      });
+    });
+  }
 }

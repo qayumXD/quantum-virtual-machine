@@ -181,8 +181,9 @@ function buildChartSvg(hvh, shots, width) {
     }
     if (be >= SHOT_MIN && be <= SHOT_MAX) {
       const bx = lx(be).toFixed(1);
+      const flipBe = Number(bx) > padL + plotW * 0.58;
       svg += `<line x1="${bx}" y1="${padT}" x2="${bx}" y2="${padT + plotH}" stroke="var(--accent-text)" stroke-dasharray="4 3" />`;
-      svg += `<text x="${Number(bx) + 4}" y="${padT + 10}" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="10" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">break-even ≈ ${fmtShots(be)}</text>`;
+      svg += `<text x="${flipBe ? Number(bx) - 5 : Number(bx) + 5}" y="${padT + 12}" text-anchor="${flipBe ? "end" : "start"}" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="11" paint-order="stroke" stroke="var(--bg-surface)" stroke-width="3">break-even ≈ ${fmtShots(be)}</text>`;
     }
   }
 
@@ -283,5 +284,15 @@ export function renderShotExplorer(
     readout.innerHTML = readoutHtml(hvh, shots, vendorRow, spec);
     onShotsChange?.(shots);
   });
-  container.querySelector("#shot-slider-use")?.addEventListener("click", () => onUseShots?.(shots));
+  const useBtn = container.querySelector("#shot-slider-use");
+  useBtn?.addEventListener("click", () => {
+    onUseShots?.(shots);
+    const orig = useBtn.textContent;
+    useBtn.textContent = "Applied ✓";
+    useBtn.disabled = true;
+    globalThis.setTimeout?.(() => {
+      useBtn.textContent = orig;
+      useBtn.disabled = false;
+    }, 1500);
+  });
 }
