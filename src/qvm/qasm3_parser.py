@@ -2,8 +2,11 @@
 from lark import Lark, Tree, Token
 import os
 import numpy as np
-from qvm.exceptions import QVMError, QVMParseError
+from qvm.exceptions import QVMError, QVMParseError, QVMResourceLimitError
 from qvm.ir import QuantumCircuit
+
+MAX_QUBITS = 64
+MAX_UNROLLED_OPS = 200_000
 
 # Module-level cached parser — compiled once on import, reused for every parse call.
 # Eliminates the ~30ms per-call overhead of re-reading the grammar file and
@@ -40,7 +43,12 @@ class OpenQASM3Parser:
             kept.append(line)
         return "\n".join(kept)
 
-    def parse(self, text: str) -> QuantumCircuit:
+    def parse(self, text: str, max_qubits: int | None = None, max_ops: int | None = None) -> QuantumCircuit:
+        eff_max_qubits = MAX_QUBITS if max_qubits is None else max_qubits
+        eff_max_ops = MAX_UNROLLED_OPS if max_ops is None else max_ops
+        self._max_ops = eff_max_ops
+        self._ops_emitted = 0
+
         text = self._preprocess(text)
         tree = self.parser.parse(text)
         self.qc = None
@@ -57,6 +65,10 @@ class OpenQASM3Parser:
 
         # Build the QuantumCircuit from all qubit declarations
         total_qubits = sum(size for _, size in qubit_decls)
+        if total_qubits > eff_max_qubits:
+            raise QVMResourceLimitError(
+                f"Circuit declares {total_qubits} qubits, exceeding parser limit ({eff_max_qubits})."
+            )
         self.qc = QuantumCircuit(max(total_qubits, 1))
         offset = 0
         for name, size in qubit_decls:
@@ -343,6 +355,19 @@ class OpenQASM3Parser:
             end_val = int(node.children[1].children[1])
             program_block = node.children[2]
             # OpenQASM 3 ranges [a:b] include both ends (a, a+1, ..., b), as in the specification.
+            iterations = max(0, end_val - start_val + 1)
+            body_len = max(1, len(program_block.children))
+            max_ops = getattr(self, "_max_ops", MAX_UNROLLED_OPS)
+            current_ops = len(self.qc.operations) if self.qc is not None else 0
+            if current_ops + iterations * body_len > max_ops:
+                line, col = self._node_pos(node)
+                exc = QVMResourceLimitError(
+                    f"for-loop would expand {iterations * body_len} statements "
+                    f"(limit {max_ops}). Reduce the loop range."
+                )
+                exc.line = line  # type: ignore[attr-defined]
+                exc.col = col  # type: ignore[attr-defined]
+                raise exc
             for _ in range(start_val, end_val + 1):
                 for stmt in program_block.children:
                     self._process_node(stmt, current_condition)
@@ -350,6 +375,13 @@ class OpenQASM3Parser:
         
         elif node.data == "while_loop":
             condition = self._evaluate(node.children[0])
+            if condition.get("value") not in (0, 1):
+                line, col = self._node_pos(node)
+                raise QVMParseError(
+                    f"Single-bit while-loop condition value must be 0 or 1 (got {condition.get('value')}).",
+                    line=line,
+                    col=col,
+                )
             program_block = node.children[1]
             label_id = self._label_counter
             self._label_counter += 1

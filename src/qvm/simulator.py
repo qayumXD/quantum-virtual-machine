@@ -608,6 +608,9 @@ class Simulator:
         noise model using stochastic Kraus trajectories.
         """
         circuit = circuit.lowered()   # expand multi-controlled macros
+        if noise_model is not None and noise_model.has_noise():
+            from qvm.decomposer import decompose_three_qubit_gates
+            circuit = decompose_three_qubit_gates(circuit)
         num_qubits = circuit.num_qubits
         state = np.zeros(2**num_qubits, dtype=complex)
         state[0] = 1.0
@@ -718,36 +721,44 @@ class Simulator:
     def _measure_and_collapse(statevector: np.ndarray, qubits: list, num_qubits: int, rng) -> tuple[str, np.ndarray]:
         """
         Measure the given qubits, collapse the state, and return (bitstring, collapsed_state).
+        Vectorized O(2^N) marginal calculation using tensor axis summation.
         """
         if not qubits:
             return "", statevector
 
-        # Compute probabilities for each outcome on the measured subset
-        probs = {}
-        indices = np.arange(len(statevector))
-        for outcome in range(2 ** len(qubits)):
-            mask = np.ones_like(statevector, dtype=bool)
-            for i, q in enumerate(qubits):
-                bit = (outcome >> i) & 1
-                mask &= ((indices >> q) & 1) == bit
-            probs[outcome] = float(np.sum(np.abs(statevector[mask]) ** 2))
+        # Little-endian reshape: axis for logical qubit q is (num_qubits - 1 - q).
+        probs_tensor = (np.abs(statevector) ** 2).reshape([2] * num_qubits)
+        measured_axes = [num_qubits - 1 - q for q in qubits]
+        unmeasured_axes = tuple(ax for ax in range(num_qubits) if ax not in measured_axes)
+        if unmeasured_axes:
+            marg = probs_tensor.sum(axis=unmeasured_axes)
+            remaining = [ax for ax in range(num_qubits) if ax not in unmeasured_axes]
+            perm = [remaining.index(ax) for ax in measured_axes]
+            marg = np.transpose(marg, perm)
+        else:
+            marg = np.transpose(probs_tensor, measured_axes)
 
-        outcomes = np.array(list(probs.keys()))
-        prob_vals = np.array(list(probs.values()))
-        prob_vals = prob_vals / prob_vals.sum()
-        sampled_outcome = int(rng.choice(outcomes, p=prob_vals))
+        # Reverse measured axes so outcome index bit i corresponds to qubits[i] (LSB-first).
+        prob_vals = np.transpose(marg, tuple(reversed(range(len(qubits))))).reshape(-1)
+        total = float(prob_vals.sum())
+        if total > 0:
+            prob_vals = prob_vals / total
+        sampled_outcome = int(rng.choice(len(prob_vals), p=prob_vals))
 
-        # Collapse state
-        mask = np.ones_like(statevector, dtype=bool)
-        indices = np.arange(len(statevector))
+        # Collapse state onto the sampled outcome subspace via tensor slicing.
+        collapsed_t = np.zeros_like(statevector).reshape([2] * num_qubits)
+        live_t = statevector.reshape([2] * num_qubits)
+        slicer: list = [slice(None)] * num_qubits
         for i, q in enumerate(qubits):
-            bit = (sampled_outcome >> i) & 1
-            mask &= ((indices >> q) & 1) == bit
-        collapsed = np.zeros_like(statevector)
-        collapsed[mask] = statevector[mask]
-        collapsed = collapsed / np.linalg.norm(collapsed)
+            slicer[num_qubits - 1 - q] = (sampled_outcome >> i) & 1
+        idx = tuple(slicer)
+        collapsed_t[idx] = live_t[idx]
+        collapsed = collapsed_t.reshape(-1)
+        norm = float(np.linalg.norm(collapsed))
+        if norm > 0:
+            collapsed = collapsed / norm
 
-        bitstring = format(sampled_outcome, f"0{len(qubits)}b")[::-1]  # maintain little-endian order
+        bitstring = format(sampled_outcome, f"0{len(qubits)}b")[::-1]  # maintain ascending qubits order
         return bitstring, collapsed
 
 
@@ -826,23 +837,46 @@ class DensityMatrixSimulator:
     ) -> np.ndarray:
         """Evolve density matrix ρ from |0…0⟩⟨0…0| through unitary gates and Kraus noise."""
         circuit = circuit.lowered()
+        if noise_model is not None and noise_model.has_noise():
+            from qvm.decomposer import decompose_three_qubit_gates
+            circuit = decompose_three_qubit_gates(circuit)
         n = circuit.num_qubits
         if n > self.max_qubits:
             raise QVMResourceLimitError(
                 f"n={n} exceeds DensityMatrixSimulator limit {self.max_qubits}"
             )
-        dim = 2 ** n
-        rho = np.zeros((dim, dim), dtype=complex)
-        rho[0, 0] = 1.0
-
+        # Reject classical branching / control flow up front
         for op in circuit.operations:
-            name, qubits, params = op["name"], op["qubits"], op["params"]
-            if name in ("barrier", "delay", "label", "measure"):
-                continue
-            if op.get("condition") or name in ("jump", "classical_op"):
+            if op.get("condition") or op["name"] in ("jump", "classical_op", "label"):
                 raise UnsupportedGateError(
                     "Dynamic control flow is not supported in DensityMatrixSimulator."
                 )
+
+        last_quantum_idx = -1
+        for i, op in enumerate(circuit.operations):
+            if op["name"] not in ("barrier", "delay", "measure"):
+                last_quantum_idx = i
+
+        dim = 2 ** n
+        rho = np.zeros((dim, dim), dtype=complex)
+        rho[0, 0] = 1.0
+        p0 = np.array([[1.0, 0.0], [0.0, 0.0]], dtype=complex)
+        p1 = np.array([[0.0, 0.0], [0.0, 1.0]], dtype=complex)
+
+        for idx, op in enumerate(circuit.operations):
+            name, qubits, params = op["name"], op["qubits"], op["params"]
+            if name in ("barrier", "delay"):
+                continue
+            if name == "measure":
+                # Unconditioned mid-circuit measurement followed by quantum ops causes
+                # exact projective dephasing: rho -> sum_b P_b rho P_b.
+                if idx < last_quantum_idx:
+                    for q in qubits:
+                        rho = (
+                            self._apply_unitary(rho, p0, [q], n)
+                            + self._apply_unitary(rho, p1, [q], n)
+                        )
+                continue
 
             if name in [
                 "h", "x", "y", "z", "rx", "ry", "rz", "p", "id",

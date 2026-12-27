@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from qvm.architecture import get_linear_architecture
 from qvm.cost import estimate_circuit_cost, estimate_preflight_cost_analysis, load_pricing_catalog
-from qvm.exceptions import QVMError, UnsupportedGateError
+from qvm.exceptions import QVMError, QVMResourceLimitError, UnsupportedGateError
 from qvm.mitigation import apply_zne
 from qvm.mps_simulator import MPSSimulator
 from qvm.noise import DeviceBackend, NoiseChannel, NoiseModel
@@ -760,6 +760,17 @@ def _run_preflight(req: PreFlightRequest, checkpoint: Callable[[], None]) -> Dic
     except Exception as e:
         _raise_parse_http_error(e)
 
+    if qc.num_qubits > 24:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Circuit has {qc.num_qubits} qubits, exceeding Pre-Flight limit (24).",
+        )
+    if req.expectation_pauli and qc.num_qubits > 14:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Circuit has {qc.num_qubits} qubits, exceeding Pre-Flight observable limit (14).",
+        )
+
     try:
         obs = Hamiltonian.from_dict(req.expectation_pauli) if req.expectation_pauli else None
         deg_edge = (
@@ -942,7 +953,7 @@ def run(req: RunRequest, authorization: Optional[str] = Header(default=None)):
                     f"Full 2^{qc.num_qubits} analytical statevector omitted for MPS (>14 qubits); use shot counts."
                 )
             if req.shots > 0:
-                counts = _mps_counts_to_measured_order(sim.sample(qc, shots=req.shots, seed=req.seed), qc)
+                counts = sim.sample(qc, shots=req.shots, seed=req.seed)
         elif req.engine == "density_matrix":
             dm = DensityMatrixSimulator(max_qubits=max(8, qc.num_qubits))
             rho = dm.simulate_density_matrix(qc, noise_model=noise_model)
@@ -1271,18 +1282,6 @@ def _classical_bit_order(qc: QuantumCircuit) -> Optional[List[int]]:
     return sorted(range(len(bits)), key=lambda i: bits[i])
 
 
-def _mps_counts_to_measured_order(counts: Dict[str, int], qc: QuantumCircuit) -> Dict[str, int]:
-    """MPS keys list every qubit, highest first; convert to the other samplers' convention
-    (one character per measured qubit, ascending qubit index)."""
-    measured = Simulator._extract_measured_qubits(qc) or list(range(qc.num_qubits))
-    out: Dict[str, int] = {}
-    for bits, cnt in counts.items():
-        q_first = bits[::-1]
-        key = "".join(q_first[q] for q in measured)
-        out[key] = out.get(key, 0) + int(cnt)
-    return out
-
-
 def _resolve_device_and_noise(req: RunRequest, num_qubits: int) -> Tuple[Optional[DeviceBackend], Optional[NoiseModel]]:
     """Build optional DeviceBackend and NoiseModel from request parameters."""
     if req.device_backend:
@@ -1334,12 +1333,14 @@ def _parse_request(req):
     if req.source_type == "json":
         if req.circuit is None or req.nqubits is None:
             raise ValueError("circuit and nqubits are required for source_type=json")
+        if req.nqubits > 24:
+            raise QVMResourceLimitError(f"Circuit declares {req.nqubits} qubits, exceeding API limit (24).")
         return QASMParser.parse(req.circuit, req.nqubits)
     if not req.qasm:
         raise ValueError("qasm text required for source_type=qasm")
     if "OPENQASM 3" in req.qasm.upper():
-        return OpenQASM3Parser().parse(req.qasm)
-    return OpenQASM2Parser.parse(req.qasm)
+        return OpenQASM3Parser().parse(req.qasm, max_qubits=24, max_ops=100_000)
+    return OpenQASM2Parser.parse(req.qasm, max_qubits=24, max_ops=100_000)
 
 
 if __name__ == "__main__":

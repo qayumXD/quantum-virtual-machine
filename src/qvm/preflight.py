@@ -497,7 +497,12 @@ def run_preflight_advisor(
     is_dyn = sv_sim._is_dynamic(eval_qc)
     psi_ideal = None
     ideal_exp = None
-    if not is_dyn:
+    need_psi_ideal = (
+        not is_dyn
+        and circuit.num_qubits <= 14
+        and (any(d.num_qubits <= 7 for d, _ in devices_with_fault) or observable is not None)
+    )
+    if need_psi_ideal:
         psi_ideal, _ = sv_sim.simulate(eval_qc)
         if observable is not None:
             ideal_exp = float(sv_sim.expectation_value(eval_qc, observable))

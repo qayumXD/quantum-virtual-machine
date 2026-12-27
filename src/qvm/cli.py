@@ -182,7 +182,11 @@ def main():
             noise_model.add_all_qubit_quantum_error(
                 NoiseChannel.depolarizing(args.noise_depol), all_1q_gates)
             noise_model.add_all_qubit_quantum_error(
-                NoiseChannel.depolarizing_2q(args.noise_depol), ["cx", "cz", "swap"])
+                NoiseChannel.depolarizing_2q(args.noise_depol), ["cx", "cz", "cp"])
+            noise_model.add_all_qubit_quantum_error(
+                NoiseChannel.depolarizing_2q(min(1.0, 1.0 - (1.0 - args.noise_depol) ** 2)), ["rzz", "rxx"])
+            noise_model.add_all_qubit_quantum_error(
+                NoiseChannel.depolarizing_2q(min(1.0, 1.0 - (1.0 - args.noise_depol) ** 3)), ["swap"])
         if args.noise_amp_damp > 0:
             noise_model.add_all_qubit_quantum_error(
                 NoiseChannel.amplitude_damping(args.noise_amp_damp), all_1q_gates)
@@ -226,7 +230,20 @@ def main():
             mps = MPSSimulator()
             eval_qc = qc if Simulator._is_dynamic(qc) else Simulator._strip_terminal_measures(qc)
             _, mem = mps.simulate(eval_qc, seed=args.seed)
-            probs = np.abs(mps.get_statevector()) ** 2
+            if qc.num_qubits <= 20:
+                probs = np.abs(mps.get_statevector()) ** 2
+            else:
+                probs = np.array([], dtype=float)
+                sample_shots = args.shots if args.shots > 0 else 1024
+                print(
+                    f"\nMPS has {qc.num_qubits} qubits (>20); skipping dense statevector "
+                    f"and sampling {sample_shots} shots:"
+                )
+                for bitstr, cnt in sorted(
+                    mps.sample(qc, shots=sample_shots, seed=args.seed).items(),
+                    key=lambda kv: -kv[1],
+                )[:16]:
+                    print(f"  |{bitstr}>: {cnt} ({100.0 * cnt / sample_shots:.2f}%)")
         elif args.engine == "density_matrix":
             dm = DensityMatrixSimulator(max_qubits=max(8, qc.num_qubits))
             rho = dm.simulate_density_matrix(qc, noise_model=noise_model)

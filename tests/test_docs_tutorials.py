@@ -140,7 +140,7 @@ def test_tutorial_6_first_preflight():
     rows = {r["topology"]: r for r in pf["topologies"]}
     assert pf["recommended_topology"] == "fake_5q" and set(rows) == {"fake_5q", "fake_5q_drifting", "fake_7q_hetero"}
     assert "**GO on fake_5q — 96.6% worst-case drift fidelity (p5)**" in text and _pct(rows["fake_5q"]["drift_risk_p5"]) == 96.6
-    expect = {"fake_5q": (96.6, 96.6), "fake_5q_drifting": (87.5, 94.8), "fake_7q_hetero": (55.8, 83.0)}
+    expect = {"fake_5q": (96.6, 96.6), "fake_5q_drifting": (87.5, 94.8), "fake_7q_hetero": (52.6, 83.0)}
     for name, (hop, risk) in expect.items():
         assert (_pct(rows[name]["drift_hop_p5"]), _pct(rows[name]["drift_risk_p5"])) == (hop, risk), name
         assert f"| `{name}` | {hop}% | {risk}% |" in text
@@ -156,8 +156,8 @@ def test_tutorial_6_first_preflight():
         "degraded_edge": None, "degraded_error": None, "shots": 1000, "provider_id": "braket_iqm_garnet", "seed": 42,
     }
     c = client.post("/compare-routing", json=cmp_payload).json()
-    assert c["verdict"] == "B_BETTER" and _pct(c["paired"]["p5_diff"]) == 27.9
-    assert [_pct(v) for v in c["paired"]["p5_diff_ci"]] == [27.3, 28.5] and "+27.3 to +28.5 points" in text
+    assert c["verdict"] == "B_BETTER" and _pct(c["paired"]["p5_diff"]) == 31.5
+    assert [_pct(v) for v in c["paired"]["p5_diff_ci"]] == [30.2, 32.9] and "+30.2 to +32.9 points" in text
     assert c["paired"]["b_wins"] == 200 and "**all 200**" in text
     assert (c["a"]["swaps"], c["b"]["swaps"]) == (2, 0)
     assert c["a"]["cost"]["cost_usd"] == c["b"]["cost"]["cost_usd"] == 1.75 and "($1.75)" in text

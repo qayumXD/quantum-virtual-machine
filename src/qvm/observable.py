@@ -188,20 +188,28 @@ class Hamiltonian:
 # ---- Convenience constructors for common Hamiltonians ----
 
 def pauli_z(qubit: int, num_qubits: int, coeff: float = 1.0) -> Hamiltonian:
-    """Create Z_i operator: identity on all qubits except Z on qubit i."""
-    s = "I" * qubit + "Z" + "I" * (num_qubits - qubit - 1)
-    return Hamiltonian([PauliOp(s, coeff)])
+    """Create Z_i operator (little-endian: qubit 0 is the rightmost character)."""
+    if not (0 <= qubit < num_qubits):
+        raise ValueError(f"qubit {qubit} out of bounds for {num_qubits}-qubit Hamiltonian")
+    chars = ["I"] * num_qubits
+    chars[num_qubits - 1 - qubit] = "Z"
+    return Hamiltonian([PauliOp("".join(chars), coeff)])
 
 
 def pauli_x(qubit: int, num_qubits: int, coeff: float = 1.0) -> Hamiltonian:
-    """Create X_i operator."""
-    s = "I" * qubit + "X" + "I" * (num_qubits - qubit - 1)
-    return Hamiltonian([PauliOp(s, coeff)])
+    """Create X_i operator (little-endian: qubit 0 is the rightmost character)."""
+    if not (0 <= qubit < num_qubits):
+        raise ValueError(f"qubit {qubit} out of bounds for {num_qubits}-qubit Hamiltonian")
+    chars = ["I"] * num_qubits
+    chars[num_qubits - 1 - qubit] = "X"
+    return Hamiltonian([PauliOp("".join(chars), coeff)])
 
 
 def zz_interaction(q1: int, q2: int, num_qubits: int, coeff: float = 1.0) -> Hamiltonian:
-    """Create Z_i ⊗ Z_j interaction term."""
+    """Create Z_i ⊗ Z_j interaction term (little-endian: qubit 0 is rightmost)."""
+    if not (0 <= q1 < num_qubits) or not (0 <= q2 < num_qubits):
+        raise ValueError(f"qubits ({q1}, {q2}) out of bounds for {num_qubits}-qubit Hamiltonian")
     chars = ["I"] * num_qubits
-    chars[q1] = "Z"
-    chars[q2] = "Z"
+    chars[num_qubits - 1 - q1] = "Z"
+    chars[num_qubits - 1 - q2] = "Z"
     return Hamiltonian([PauliOp("".join(chars), coeff)])

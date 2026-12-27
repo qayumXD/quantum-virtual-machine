@@ -46,7 +46,7 @@ Now read the **Multi-Topology Drift Tail Comparison** table:
 | --- | --- | --- | --- |
 | `fake_5q` | 96.6% | 96.6% | A perfect fit; both routers agree. |
 | `fake_5q_drifting` | 87.5% | 94.8% | Drift-aware routing gains 7.3 points by avoiding the unreliable P0–P1 link. |
-| `fake_7q_hetero` | 55.8% | 83.0% | Plain routing needs SWAPs on the 4%-error P2–P3 link; drift-aware routing gains 27.2 points. |
+| `fake_7q_hetero` | 52.6% | 83.0% | Plain routing needs SWAPs on the 4%-error P2–P3 link; drift-aware routing gains 30.4 points. |
 
 *p5* is the worst case: in 95% of the simulated calibration drifts, fidelity was at least this high. The small **95% CI** under each value shows how precise that worst case is.
 
@@ -65,7 +65,7 @@ Click the link again to clear the fault.
 
 Scroll to **Router A/B Compare**. Set **Chip** to `fake_7q_hetero`, keep **Router A** = SABRE and **Router B** = Risk-FSABRE with **200** drift draws, and press **Compare**.
 
-- The verdict reads **"Worst case: Risk-FSABRE is better by 27.9 points"**, with a 95% confidence range of +27.3 to +28.5 points.
+- The verdict reads **"Worst case: Risk-FSABRE is better by 31.5 points"**, with a 95% confidence range of +30.2 to +32.9 points.
 - Risk-FSABRE wins **all 200** paired drift draws.
 - The two columns show why: SABRE inserts **2 SWAPs** and pushes extra gates through the 4%-error P2–P3 link. Risk-FSABRE lays the five qubits along P0–P1–P4–P5–P6 with **no SWAPs**. Both still cross the weak P1–P4 bridge once, because any five-qubit chain on this T-shaped chip must.
 - Both cost the same per run on IQM Garnet ($1.75). The price stays the same, but the results are much better.
@@ -74,7 +74,7 @@ Scroll to **Router A/B Compare**. Set **Chip** to `fake_7q_hetero`, keep **Route
 
 - The best chip is the one whose *layout* fits your circuit, not the one with the most qubits.
 - Calibration drift and occasional defects matter as much as average error rates, which is why Pre-Flight judges the worst case.
-- Routing is not a detail: on the T-shaped chip it moves the worst case from 55% to 83%.
+- Routing is not a detail: on the T-shaped chip it moves the worst case from 52.6% to 83%.
 
 ## Do it in Python
 

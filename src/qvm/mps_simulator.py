@@ -192,8 +192,8 @@ class MPSSimulator:
         # Contract: (L1, p1, p2, R2) with (p1_new, p2_new, p1, p2)
         if ctrl < target: # Standard CX
             combined = np.einsum('abcd,xybc->axyd', combined, cx_mat)
-        else: # Reversed CX
-            combined = np.einsum('abcd,xycb->axyd', combined, cx_mat)
+        else: # Reversed CX (q1=target, q2=ctrl): swap both input and output indices
+            combined = np.einsum('abcd,xycb->ayxd', combined, cx_mat)
             
         # 3. SVD to split back
         # Reshape for SVD: (L1 * p1_new, p2_new * R2)
@@ -295,6 +295,7 @@ class MPSSimulator:
         rng = np.random.default_rng(seed)
         counts: dict[str, int] = {}
         n = circuit.num_qubits
+        measured_qubits = Simulator._extract_measured_qubits(circuit) or list(range(n))
 
         if not Simulator._is_dynamic(circuit):
             clean = Simulator._strip_terminal_measures(circuit)
@@ -303,7 +304,7 @@ class MPSSimulator:
             base_tensors = [t.copy() for t in self.tensors]
             for _ in range(shots):
                 bits = self._sample_right_canonical_once(base_tensors, rng)
-                bitstring = "".join(str(bits[q]) for q in reversed(range(n)))
+                bitstring = "".join(str(bits[q]) for q in measured_qubits)
                 counts[bitstring] = counts.get(bitstring, 0) + 1
             return counts
 
@@ -312,7 +313,7 @@ class MPSSimulator:
             self.simulate(circuit, seed=run_seed)
             self._canonicalize_to(0)
             bits = self._sample_right_canonical_once(self.tensors, rng)
-            bitstring = "".join(str(bits[q]) for q in reversed(range(n)))
+            bitstring = "".join(str(bits[q]) for q in measured_qubits)
             counts[bitstring] = counts.get(bitstring, 0) + 1
 
         return counts

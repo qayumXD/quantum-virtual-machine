@@ -122,8 +122,8 @@ class QAOA:
         For Z terms: RZ(2γ·coeff)
         For identity: global phase (ignored)
         """
-        # Find non-identity positions
-        z_positions = [i for i, c in enumerate(term.pauli_string) if c == "Z"]
+        # Find non-identity positions (little-endian: string index idx acts on qubit n - 1 - idx)
+        z_positions = [self.num_qubits - 1 - idx for idx, c in enumerate(term.pauli_string) if c == "Z"]
 
         if len(z_positions) == 0:
             # Identity term — just a global phase, skip
@@ -247,8 +247,8 @@ class QAOA:
             # (1 - ZiZj)/2 = 0.5*II - 0.5*ZiZj
             # For minimization: -(0.5*II - 0.5*ZiZj) = -0.5*II + 0.5*ZiZj
             chars = ["I"] * num_qubits
-            chars[i] = "Z"
-            chars[j] = "Z"
+            chars[num_qubits - 1 - i] = "Z"
+            chars[num_qubits - 1 - j] = "Z"
             terms.append(PauliOp("".join(chars), coeff=0.5))
             # The constant -0.5*II per edge shifts energy but doesn't affect optimization
             terms.append(PauliOp("I" * num_qubits, coeff=-0.5))
@@ -257,7 +257,11 @@ class QAOA:
 
     @staticmethod
     def maxcut_cost(bitstring: str, edges: List[Tuple[int, int]]) -> int:
-        """Evaluate the MaxCut cost for a given bitstring classically."""
+        """Evaluate the MaxCut cost for a given bitstring classically.
+
+        Matches ``Simulator.sample()`` key order: ``bitstring[i]`` is qubit ``i``
+        (ascending qubit index).
+        """
         cost = 0
         for i, j in edges:
             if bitstring[i] != bitstring[j]:

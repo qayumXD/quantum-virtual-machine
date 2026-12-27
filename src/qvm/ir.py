@@ -127,9 +127,9 @@ class QuantumCircuit:
                         f"Gate '{gate_name}' acts on {arity} qubit(s), "
                         f"got {len(qubits)}: {qubits}"
                     )
-                if arity == 2 and qubits[0] == qubits[1]:
+                if arity >= 2 and len(set(qubits)) != len(qubits):
                     raise ValueError(
-                        f"Gate '{gate_name}' requires two distinct qubits, got {qubits}"
+                        f"Gate '{gate_name}' requires {arity} distinct qubits, got {qubits}"
                     )
 
             if params is not None and not isinstance(params, list):
@@ -321,19 +321,41 @@ class QuantumCircuit:
         lines.append(f"qubit[{self.num_qubits}] q;")
         for name, size in self.classical_registers.items():
             lines.append(f"bit[{size}] {name};")
-        
+
         for op in self.operations:
             name = op["name"]
+            if name in ("label", "jump", "classical_op"):
+                raise UnsupportedGateError(
+                    f"Cannot export '{name}' control-flow operation to OpenQASM 3.0."
+                )
             qubits = ", ".join(f"q[{q}]" for q in op["qubits"])
             params = ""
             if op["params"]:
                 params = "(" + ", ".join(str(p) for p in op["params"]) + ")"
-            
+
+            cond = op.get("condition")
+            cond_prefix = ""
+            if cond:
+                reg = cond.get("register")
+                idx = cond.get("index", 0)
+                val = cond.get("value", 1)
+                cond_prefix = f"if ({reg}[{idx}] == {val}) "
+
             if name == "measure":
-                cr, idx = op["target_bit"]
-                lines.append(f"{cr}[{idx}] = measure {qubits};")
+                tb = op.get("target_bit")
+                if not tb:
+                    raise UnsupportedGateError(
+                        "Cannot export 'measure' without a classical target_bit to OpenQASM 3.0."
+                    )
+                cr, idx = tb
+                lines.append(f"{cond_prefix}{cr}[{idx}] = measure {qubits};")
+            elif name == "delay":
+                dur = op.get("duration") or "0ns"
+                lines.append(f"{cond_prefix}delay[{dur}] {qubits};")
+            elif name == "barrier":
+                lines.append(f"{cond_prefix}barrier {qubits};" if qubits else f"{cond_prefix}barrier;")
             else:
-                lines.append(f"{name}{params} {qubits};")
+                lines.append(f"{cond_prefix}{name}{params} {qubits};")
         return "\n".join(lines)
 
     @classmethod

@@ -267,7 +267,8 @@ class NoiseChannel:
         # We decompose into amplitude damping followed by phase damping
         # p_phase_residual accounts for dephasing beyond what amplitude damping provides
         if t1 > 0 and t2 > 0:
-            p_phase_residual = max(0, 1 - (1 - p_phase) / np.sqrt(1 - p_amplitude))
+            denom = max(1e-15, 1.0 - p_amplitude)
+            p_phase_residual = float(np.clip(1.0 - ((1.0 - p_phase) ** 2) / denom, 0.0, 1.0))
         else:
             p_phase_residual = p_phase
 
@@ -537,19 +538,35 @@ class DeviceBackend:
                 channel = NoiseChannel.depolarizing(error_rate)
                 model.add_all_qubit_quantum_error(channel, [gate])
 
-        # Edge-specific two-qubit gate errors (if calibrated per coupler)
-        two_q_gates = ["cx", "cz", "swap"]
+        # Edge-specific two-qubit gate errors (if calibrated per coupler).
+        # rzz/rxx synthesize as 2 CX and unexpanded swap as 3 CX.
+        direct_2q = ["cx", "cz", "cp"]
+        double_2q = ["rzz", "rxx"]
+        swap_2q = ["swap"]
+        all_2q_gates = direct_2q + double_2q + swap_2q
         for edge, err in self.edge_two_gate_errors.items():
             if err >= 0:
-                channel = NoiseChannel.depolarizing_2q(min(1.0, err))
-                model.add_quantum_error(channel, two_q_gates, list(edge))
+                e1 = min(1.0, float(err))
+                e2 = min(1.0, 1.0 - (1.0 - e1) ** 2)
+                e3 = min(1.0, 1.0 - (1.0 - e1) ** 3)
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e1), direct_2q, list(edge))
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e2), double_2q, list(edge))
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e3), swap_2q, list(edge))
 
         # Default two-qubit gate errors (all qubits fallback)
-        for gate in two_q_gates:
-            error_rate = self.two_gate_errors.get(gate,
-                         self.two_gate_errors.get("default", 0.0))
+        for gate in all_2q_gates:
+            if gate in self.two_gate_errors:
+                error_rate = float(self.two_gate_errors[gate])
+            else:
+                base_err = float(self.two_gate_errors.get("default", 0.0))
+                if gate in double_2q:
+                    error_rate = 1.0 - (1.0 - base_err) ** 2
+                elif gate in swap_2q:
+                    error_rate = 1.0 - (1.0 - base_err) ** 3
+                else:
+                    error_rate = base_err
             if error_rate > 0:
-                channel = NoiseChannel.depolarizing_2q(error_rate)
+                channel = NoiseChannel.depolarizing_2q(min(1.0, error_rate))
                 model.add_all_qubit_quantum_error(channel, [gate])
 
         # Readout errors
@@ -624,9 +641,17 @@ class DeviceBackend:
             if error_rate > 0:
                 model.add_all_qubit_quantum_error(NoiseChannel.depolarizing(error_rate), [gate])
 
+        direct_2q = ["cx", "cz", "cp"]
+        double_2q = ["rzz", "rxx"]
+        swap_2q = ["swap"]
         for edge, err in drawn_edges.items():
             if err > 0:
-                model.add_quantum_error(NoiseChannel.depolarizing_2q(min(1.0, err)), ["cx", "cz", "swap"], list(edge))
+                e1 = min(1.0, float(err))
+                e2 = min(1.0, 1.0 - (1.0 - e1) ** 2)
+                e3 = min(1.0, 1.0 - (1.0 - e1) ** 3)
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e1), direct_2q, list(edge))
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e2), double_2q, list(edge))
+                model.add_quantum_error(NoiseChannel.depolarizing_2q(e3), swap_2q, list(edge))
 
         for q, error in enumerate(self.readout_errors):
             if error > 0:
@@ -899,15 +924,19 @@ class DeviceBackend:
         else:
             ro_list = [float(x) for x in ro_raw]
 
+        edge_errs = _parse_edge_map(data.get("edge_two_gate_errors"))
+        edge_stds = _parse_edge_map(data.get("edge_error_stds"))
+
         tls_profiles: Dict[Tuple[int, int], Tuple[float, float, float]] = {}
         for k, spec in (data.get("tls_spike_profiles") or {}).items():
             parts = str(k).replace(",", "-").split("-")
             key = (min(int(parts[0]), int(parts[1])), max(int(parts[0]), int(parts[1])))
             if isinstance(spec, dict):
+                calm_default = edge_errs.get(key, 0.01)
                 tls_profiles[key] = (
                     float(spec.get("spike_prob", 0.2)),
                     float(spec.get("spike_error", 0.12)),
-                    float(spec.get("spike_std", 0.015)),
+                    float(spec.get("calm_error", spec.get("spike_std", calm_default))),
                 )
             else:
                 tls_profiles[key] = (float(spec[0]), float(spec[1]), float(spec[2]))
@@ -922,8 +951,8 @@ class DeviceBackend:
             two_gate_errors={str(k): float(v) for k, v in data.get("two_gate_errors", {"default": 0.01}).items()},
             readout_errors=ro_list,
             gate_times={str(k): float(v) for k, v in data.get("gate_times", {"single": 35, "cx": 280, "measure": 950}).items()},
-            edge_two_gate_errors=_parse_edge_map(data.get("edge_two_gate_errors")),
-            edge_error_stds=_parse_edge_map(data.get("edge_error_stds")),
+            edge_two_gate_errors=edge_errs,
+            edge_error_stds=edge_stds,
             tls_spike_profiles=tls_profiles or None,
             calibration_age_hours=float(data.get("calibration_age_hours", 1.0)),
         )
@@ -946,6 +975,14 @@ class DeviceBackend:
 
     def to_calibration_dict(self) -> Dict[str, Any]:
         """Export this DeviceBackend as a portable QVM calibration JSON dictionary."""
+        tls_dict = {
+            f"{u}-{v}": {
+                "spike_prob": float(p_spike),
+                "spike_error": float(err_spike),
+                "calm_error": float(err_calm),
+            }
+            for (u, v), (p_spike, err_spike, err_calm) in sorted(self.tls_spike_profiles.items())
+        }
         return {
             "name": self.name,
             "num_qubits": self.num_qubits,
@@ -956,6 +993,7 @@ class DeviceBackend:
             "two_gate_errors": dict(self.two_gate_errors),
             "edge_two_gate_errors": {f"{u}-{v}": err for (u, v), err in sorted(self.edge_two_gate_errors.items())},
             "edge_error_stds": {f"{u}-{v}": std for (u, v), std in sorted(self.edge_error_stds.items())},
+            "tls_spike_profiles": tls_dict,
             "readout_errors": {str(i): float(r) for i, r in enumerate(self.readout_errors)},
             "gate_times": dict(self.gate_times),
             "calibration_age_hours": self.calibration_age_hours,

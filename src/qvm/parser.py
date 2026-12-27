@@ -8,8 +8,11 @@ import ast
 import math
 import re
 from typing import List, Dict, Any
-from qvm.exceptions import QVMParseError
+from qvm.exceptions import QVMParseError, QVMResourceLimitError
 from qvm.ir import QuantumCircuit
+
+MAX_QUBITS = 64
+MAX_OPS = 200_000
 
 class QASMParser:
     """
@@ -109,7 +112,9 @@ class OpenQASM2Parser:
         return OpenQASM2Parser.parse(text)
 
     @staticmethod
-    def parse(text: str) -> QuantumCircuit:
+    def parse(text: str, max_qubits: int | None = None, max_ops: int | None = None) -> QuantumCircuit:
+        eff_max_qubits = MAX_QUBITS if max_qubits is None else max_qubits
+        eff_max_ops = MAX_OPS if max_ops is None else max_ops
         numbered_lines: List[tuple[int, str]] = []
         for lineno, raw in enumerate(text.splitlines(), start=1):
             stripped = raw.split("//")[0].strip()
@@ -131,8 +136,16 @@ class OpenQASM2Parser:
                     continue
                 if line.lower().startswith("qreg"):
                     num_qubits = OpenQASM2Parser._parse_register_size(line)
+                    if num_qubits > eff_max_qubits:
+                        raise QVMResourceLimitError(
+                            f"Circuit declares {num_qubits} qubits, exceeding parser limit ({eff_max_qubits})."
+                        )
                     qc = QuantumCircuit(num_qubits)
                     continue
+                if qc is not None and len(qc.operations) >= eff_max_ops:
+                    raise QVMResourceLimitError(
+                        f"Circuit exceeds maximum parsed operations ({eff_max_ops})."
+                    )
                 if qc is None:
                     raise QVMParseError("qreg must be declared before gates", line=lineno)
 
@@ -174,7 +187,7 @@ class OpenQASM2Parser:
                 if gate_name not in OpenQASM2Parser.SUPPORTED_GATES:
                     raise QVMParseError(f"Unsupported gate: {gate_name}", line=lineno)
                 qc.add_operation(gate_name, qubits, params, condition=condition)
-            except QVMParseError:
+            except (QVMParseError, QVMResourceLimitError):
                 raise
             except Exception as exc:
                 raise QVMParseError(str(exc), line=lineno) from exc

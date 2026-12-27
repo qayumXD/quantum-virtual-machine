@@ -197,6 +197,9 @@ class Transpiler:
 
         op_index = enqueue_ready(0)
         decay = 0.6
+        decay_q = [1.0] * n_phys
+        swaps_since_gate = 0
+        max_stagnation_swaps = 4 * n_phys
 
         while ready:
             _, op = ready[0]
@@ -206,6 +209,25 @@ class Transpiler:
             if self.architecture.is_connected(p1, p2):
                 physical_circuit.add_operation(op["name"], [p1, p2], op["params"], condition=op.get("condition"))
                 ready.pop(0)
+                decay_q = [1.0] * n_phys
+                swaps_since_gate = 0
+                op_index = enqueue_ready(op_index)
+                continue
+
+            if swaps_since_gate >= max_stagnation_swaps:
+                path = self._bfs_shortest_path(p1, p2)
+                if not path or len(path) < 2:
+                    raise RuntimeError(f"No path between qubits {p1} and {p2}")
+                for i in range(len(path) - 2):
+                    s1, s2 = path[i], path[i + 1]
+                    physical_circuit.add_operation("swap", [s1, s2], [])
+                    self._swap_update_maps(s1, s2, qubit_map, inverse_map)
+                physical_circuit.add_operation(
+                    op["name"], [path[-2], path[-1]], op["params"], condition=op.get("condition")
+                )
+                ready.pop(0)
+                decay_q = [1.0] * n_phys
+                swaps_since_gate = 0
                 op_index = enqueue_ready(op_index)
                 continue
 
@@ -213,8 +235,10 @@ class Transpiler:
             best_swap = None
             best_cost = math.inf
             for s1, s2 in sorted(self.architecture.connectivity):
+                if s1 not in (p1, p2) and s2 not in (p1, p2):
+                    continue
                 self._swap_update_maps(s1, s2, qubit_map, inverse_map)
-                cost = self._heuristic_cost(window, qubit_map, decay)
+                cost = max(decay_q[s1], decay_q[s2]) * self._heuristic_cost(window, qubit_map, decay)
                 if cost < best_cost:
                     best_cost = cost
                     best_swap = (s1, s2)
@@ -226,6 +250,9 @@ class Transpiler:
             s1, s2 = best_swap
             physical_circuit.add_operation("swap", [s1, s2], [])
             self._swap_update_maps(s1, s2, qubit_map, inverse_map)
+            decay_q[s1] += 0.001
+            decay_q[s2] += 0.001
+            swaps_since_gate += 1
 
         if self.restore_mapping:
             self._restore_identity_mapping(physical_circuit, qubit_map, inverse_map)
@@ -559,6 +586,9 @@ class Transpiler:
 
         op_index = enqueue_ready(0)
         decay = 0.6
+        decay_q = [1.0] * n_phys
+        swaps_since_gate = 0
+        max_stagnation_swaps = 4 * n_phys
 
         while ready:
             _, op = ready[0]
@@ -584,6 +614,25 @@ class Transpiler:
                             physical_circuit.add_operation("swap", [s1, s2], [])
                             self._swap_update_maps(s1, s2, qubit_map, inverse_map)
                 ready.pop(0)
+                decay_q = [1.0] * n_phys
+                swaps_since_gate = 0
+                op_index = enqueue_ready(op_index)
+                continue
+
+            if swaps_since_gate >= max_stagnation_swaps:
+                path, _ = self._dijkstra_fidelity_path(edge_errors, p1, p2)
+                if not path or len(path) < 2:
+                    raise RuntimeError(f"No path between qubits {p1} and {p2}")
+                for i in range(len(path) - 2):
+                    s1, s2 = path[i], path[i + 1]
+                    physical_circuit.add_operation("swap", [s1, s2], [])
+                    self._swap_update_maps(s1, s2, qubit_map, inverse_map)
+                physical_circuit.add_operation(
+                    op["name"], [path[-2], path[-1]], op["params"], condition=op.get("condition")
+                )
+                ready.pop(0)
+                decay_q = [1.0] * n_phys
+                swaps_since_gate = 0
                 op_index = enqueue_ready(op_index)
                 continue
 
@@ -591,12 +640,15 @@ class Transpiler:
             best_swap = None
             best_cost = math.inf
             for s1, s2 in sorted(self.architecture.connectivity):
+                if s1 not in (p1, p2) and s2 not in (p1, p2):
+                    continue
                 self._swap_update_maps(s1, s2, qubit_map, inverse_map)
                 heur = self.swap_cx_equiv * edge_w(s1, s2)
                 for idx_w, (_, r_op) in enumerate(window):
                     rq1, rq2 = r_op["qubits"]
                     rp1, rp2 = qubit_map[rq1], qubit_map[rq2]
                     heur += (decay ** idx_w) * (self.swap_cx_equiv * fid_dists[(rp1, rp2)])
+                heur *= max(decay_q[s1], decay_q[s2])
                 if heur < best_cost:
                     best_cost = heur
                     best_swap = (s1, s2)
@@ -607,6 +659,9 @@ class Transpiler:
             s1, s2 = best_swap
             physical_circuit.add_operation("swap", [s1, s2], [])
             self._swap_update_maps(s1, s2, qubit_map, inverse_map)
+            decay_q[s1] += 0.001
+            decay_q[s2] += 0.001
+            swaps_since_gate += 1
 
         if self.restore_mapping:
             self._restore_identity_mapping(physical_circuit, qubit_map, inverse_map)
